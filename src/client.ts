@@ -259,6 +259,24 @@ export class Client extends ClientCore {
     return this.requireProbe().request('keypress', { key, ticks: opts.ticks ?? 0, count: opts.count ?? 1 });
   }
 
+  /**
+   * The open screen (custom UIs included): its class and the window/gui-scale dimensions.
+   * {@code null} screen means no screen is open.
+   */
+  async gui(): Promise<{ screen: string | null; windowWidth?: number; windowHeight?: number; guiScaledWidth?: number; guiScaledHeight?: number }> {
+    return this.requireProbe().request('gui', {});
+  }
+
+  /**
+   * Clicks the open screen at window pixel {@code x}/{@code y} (the same space {@link screenshot} uses),
+   * as a press+release pair; the probe converts to gui-scaled coordinates internally. This reaches custom
+   * screens whose buttons are no container slots — aim straight off a screenshot. Fails with
+   * {@code no_screen} when no screen is open.
+   */
+  async clickGui(x: number, y: number, opts: { button?: number } = {}): Promise<{ screen: string; x: number; y: number; button: number }> {
+    return this.requireProbe().request('guiclick', { x, y, button: opts.button ?? 0 });
+  }
+
   /** The open container (chest, furnace, villager trade, ...) or the inventory; {@code waitMs} waits for one to open. */
   async container(opts: { waitMs?: number } = {}): Promise<ContainerInfo> {
     const waitMs = opts.waitMs ?? 0;
