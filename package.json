@@ -41,7 +41,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "npm run build:probe && npm run build:ts",
+    "build": "npm run build:probe && npm run build:hmc-agent && npm run build:ts",
     "build:ts": "tsc -p tsconfig.json",
     "build:probe": "node scripts/build-probe.mjs",
     "test": "npm run build && node --test && node scripts/probe-tests.mjs",
@@ -49,7 +49,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "prepack": "npm run build",
-    "prepare": "node scripts/prepare.mjs"
+    "prepare": "node scripts/prepare.mjs",
+    "build:hmc-agent": "node scripts/build-hmc-agent.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

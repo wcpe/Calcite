@@ -6,7 +6,7 @@ import { Feed } from './feed.js';
 import { GameRun } from './game-run.js';
 import { isExplicitGpuMode, isSoftwareRendererName, isXorgGpuMode, parseGpuMode } from './gpu.js';
 import { killTree, runHmc, writeHmcProfile, type HmcRunOptions } from './hmc.js';
-import { assetsVerified, installProbe, markAssetsVerified, prepareGame, type PreparedGame } from './install.js';
+import { assetsVerified, installHmcAgent, installProbe, markAssetsVerified, prepareGame, type PreparedGame } from './install.js';
 import {
   BackendWatch,
   gameJvmArgs,
@@ -218,12 +218,23 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
   private resolveHeadless(): boolean {
     if (this.render === 'off') return true;
     if (this.account.type === 'offline' && process.platform !== 'linux') {
+      if (this.options.offlineRender) {
+        this.note(
+          'offline rendering enabled via offlineRender: a javaagent lifts HeadlessMC offline headless enforcement in the launcher JVM (testing use only)',
+        );
+        return false;
+      }
       this.note(
-        'offline accounts can only render on Linux with Xvfb (HeadlessMC policy); running headless — use a Microsoft account for screenshots',
+        'offline accounts can only render on Linux with Xvfb (HeadlessMC policy); running headless — use a Microsoft account for screenshots, or set offlineRender for automated testing',
       );
       return true;
     }
     return false;
+  }
+
+  /** Whether the offline-render javaagent is needed in the HeadlessMC launcher JVM. */
+  private needsOfflineRenderAgent(): boolean {
+    return !!this.options.offlineRender && this.account.type === 'offline' && process.platform !== 'linux' && !this.headlessValue;
   }
 
   private requireGame(): PreparedGame {
@@ -369,9 +380,17 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
       !process.env.JAVA_TOOL_OPTIONS &&
       !process.env.JDK_JAVA_OPTIONS &&
       !process.env._JAVA_OPTIONS;
+    // HeadlessMC forces offline accounts headless unless Xvfb is detected (anti-piracy, Linux-only escape hatch).
+    // With offlineRender opted in, a javaagent in the launcher JVM lifts that enforcement for legitimate testing.
+    const launcherArgs = [...(leanLauncher ? ['-XX:TieredStopAtLevel=1'] : [])];
+    if (this.needsOfflineRenderAgent()) {
+      const agentJar = await installHmcAgent(this.paths);
+      launcherArgs.push(`-javaagent:${agentJar}`);
+      this.log.info('offline render: calcite-hmc-agent active in launcher JVM');
+    }
     this.spawn(run, {
       javaPath: game.launcherJava.path,
-      launcherArgs: leanLauncher ? ['-XX:TieredStopAtLevel=1'] : undefined,
+      launcherArgs: launcherArgs.length ? launcherArgs : undefined,
       hmcJar: game.hmcJar,
       location,
       props,
