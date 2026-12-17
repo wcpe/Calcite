@@ -43,6 +43,7 @@ interface LaunchOptions {
   microsoft?: string | true;
   render?: RenderMode;
   headlessIdle?: boolean;
+  offlineRender?: boolean;
   background: boolean;
   gpu: GpuMode;
   java?: string;
@@ -82,6 +83,7 @@ program
     ]),
   )
   .option('--headless-idle', 'skip idle world drawing with --render off (crosshair updates at tick rate)')
+  .option('--offline-render', 'render with an offline account outside Linux (automated testing only; lifts HeadlessMC offline headless enforcement)', false)
   .option('--background', 'unattended background mode (hides window on macOS, prefers Xvfb on Linux)', false)
   .option(
     '--gpu <mode>',
@@ -107,6 +109,7 @@ program
       account,
       render: o.render,
       headlessIdle: o.headlessIdle,
+      offlineRender: o.offlineRender,
       background: o.background,
       gpu: o.gpu,
       javaPath: o.java,
