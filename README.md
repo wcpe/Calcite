@@ -1,8 +1,15 @@
 # Calcite 方解石
 
-[![CI](https://github.com/bkm016/Calcite/actions/workflows/ci.yml/badge.svg)](https://github.com/bkm016/Calcite/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@bkm016/calcite.svg)](https://www.npmjs.com/package/@bkm016/calcite)
+[![CI](https://github.com/wcpe/calcite/actions/workflows/ci.yml/badge.svg)](https://github.com/wcpe/calcite/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@wcpe/calcite.svg)](https://www.npmjs.com/package/@wcpe/calcite)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+这是由 **wcpe 自维护的 Calcite fork**，独立发布为 `@wcpe/calcite`。本仓库负责后续功能开发、问题修复和版本发布。
+
+项目来源如下。
+
+- **自维护仓库**：[wcpe/calcite](https://github.com/wcpe/calcite)
+- **上游仓库**：[Bkm016/Calcite](https://github.com/Bkm016/Calcite)
 
 Calcite 用于以编程方式驱动**真实的 Minecraft Java 版客户端**。它负责下载与启动游戏、加入服务器，并提供读取客户端状态与实体、发送聊天和指令、截图等能力。Calcite 以三种形式提供：
 
@@ -31,6 +38,7 @@ Calcite 用于以编程方式驱动**真实的 Minecraft Java 版客户端**。�
 - [模组](#模组)
 - [扩展](#扩展)
 - [版本兼容性](#版本兼容性)
+- [维护与发布](#维护与发布)
 - [数据目录与环境变量](#数据目录与环境变量)
 - [故障排查](#故障排查)
 - [工作原理](#工作原理)
@@ -84,12 +92,50 @@ sudo usermod -aG render,video "$USER"      # 重新登录后生效；Docker 中�
 
 ## 安装
 
+本仓库维护 `@wcpe/calcite`，命令名为 `calcite`。开发和试用本地改动请走[源码安装](#从当前源码安装)。在 npm 上发布后，也可按包名安装。
+
 ```bash
-npm install -g @bkm016/calcite
+npm install -g @wcpe/calcite
 calcite doctor
 ```
 
 `calcite doctor` 用于检查 Node.js、Java、显示环境、GPU 设备与权限、VirtualGL、EGL、已保存账号以及 Mojang 服务的连通性。
+
+### 从当前源码安装
+
+在已准备好 Node.js 和 JDK（建议 21）的仓库根目录运行。首次检出时先用 `npm ci --ignore-scripts` 安装开发依赖。
+
+```bash
+npm run dev:global
+npm run check:global
+```
+
+`dev:global` 显式构建两份 JAR 和 TypeScript，执行 `npm install -g . --ignore-scripts`，然后自动运行 `check:global`。第二条命令用于以后单独复查全局包、PATH 和 MCP 工具，不启动游戏。全局目录安装可能链接到当前工作树。更新后重新连接已运行的 MCP 服务，新启动的客户端才会加载新探针。
+
+在本仓库中可用 [`$calcite-dev`](https://github.com/wcpe/calcite/blob/main/.agents/skills/calcite-dev/SKILL.md) 进行开发与联调。全局 CLI 和其他项目的 Node.js 依赖分别解析；在外部项目中使用 `import` 时还需运行 `npm install <Calcite 源码绝对路径>` 安装本地包。
+
+配合 `calcite-skill` 时，从插件目录运行 `node commands/calcite.mjs verify` 可独立检查两个 stdio 服务；免市场接入用 `node commands/calcite.mjs install`。在新 Codex 会话中通过 `calcite_doctor` 检查本地包，再用 `list_clients` 查询该会话管理的实例。这两步不会启动游戏。
+
+### CLI 与 Agent Skills
+
+Calcite 发布包内包含四个通用技能。`calcite skills list` 列出技能，`calcite skills read calcite-usage` 读取同版本文档，`calcite skills status` 查看全局和当前项目是否安装。`calcite skills install --global` 把技能复制到用户级 `~/.agents/skills`，`--project` 写入当前项目的 `.agents/skills`。安装器保护已有的非 Calcite 技能，重复执行不会覆盖。
+
+从 Calcite 源码开发时，`npm run dev:setup` 会构建、全局安装 `@wcpe/calcite` 并同步技能。仅更新 CLI 用 `npm run dev:global`。发布后的用户可以预览 `calcite setup --dry-run`，再执行 `calcite setup` 同时更新全局 CLI 和技能。`calcite setup --skills-only` 只同步技能。
+
+`calcite schema <tool>` 从当前 MCP 入口读取参数 schema。它适合 Agent 在调用 `launch_client`、`call_extension` 或录制工具前确认本版字段，不会启动游戏。
+
+## 维护与发布
+
+本仓库由 wcpe 独立维护，发布版本从 Git tag 推导。正式发布使用 `vMAJOR.MINOR.PATCH` 格式，例如：
+
+```bash
+git tag v0.7.0
+git push origin v0.7.0
+```
+
+GitHub Actions 会从 tag 解析版本号，在构建和打包阶段同步更新 `package.json` 与 `package-lock.json`，然后发布对应版本的 `@wcpe/calcite`。日常开发时，仓库文件中的版本号作为本地开发默认值，发布 tag 会覆盖它。
+
+上游 Calcite 的更新可以通过 `upstream` remote 获取，再根据本仓库的改动决定合并和发布版本。
 
 ## 命令行
 
@@ -109,6 +155,9 @@ calcite launch play.example.com -V 1.21.11 -n Bot1
 | 交互命令 | 说明 |
 | --- | --- |
 | `:state` | 输出当前游戏状态 |
+| `:keypress <键位> [ticks]` | 触发游戏绑定，例如 `:keypress key.inventory` 打开背包 |
+| `:gui` / `:clickgui <x> <y> [button]` | 查看当前屏幕与尺寸，按窗口像素点击 |
+| `:guikey <键>` / `:guitype <文本>` | 向当前打开的屏幕按键或输入文本，例如 `:guikey escape`。输入框需要先获得焦点 |
 | `:ents [半径]` | 列出附近实体，默认半径 32 |
 | `:shot [文件]` | 截图并保存为 PNG |
 | `:render on\|off` | 开启或关闭持续渲染 |
@@ -198,12 +247,12 @@ calcite launch -w Creative --game-mode creative --seed 42
 
 ## MCP 服务器
 
-在支持 MCP 的客户端（Claude Code、Claude Desktop、Cursor 等）中添加如下配置：
+已全局安装时可以直接运行 `calcite mcp`。使用 Calcite 的 Codex 插件时已包含此服务，避免重复注册。也可以在能从 PATH 执行命令的 MCP 客户端中添加如下配置：
 
 ```json
 {
   "mcpServers": {
-    "calcite": { "command": "npx", "args": ["-y", "@bkm016/calcite", "mcp"] }
+    "calcite": { "command": "calcite", "args": ["mcp"] }
   }
 }
 ```
@@ -211,7 +260,7 @@ calcite launch -w Creative --game-mode creative --seed 42
 Claude Code 也可以通过命令添加：
 
 ```bash
-claude mcp add calcite -- npx -y @bkm016/calcite mcp
+claude mcp add calcite -- calcite mcp
 ```
 
 `calcite mcp` 支持 `-r, --render <mode>`、`--background`、`--gpu <mode>`、`--memory <size>` 和 `--ext <jar>`（可重复），用于设置新客户端的默认值。
@@ -259,7 +308,8 @@ claude mcp add calcite -- npx -y @bkm016/calcite mcp
 | `transfer` | 在当前容器与背包之间按物品搬运，可指定数量与目标槽位 |
 | `click_slot` | 点击容器槽位，支持拾取、快速移动、数字键交换、丢弃等模式 |
 | `get_gui` / `click_gui` | 查询 / 点击当前打开的屏幕（含自定义 UI）：按窗口像素点击（与截图同一坐标系），可瞄准非容器槽位的自定义屏幕按钮，无屏时 `no_screen` 失败 |
-| `key_gui` / `type_gui` | 向屏幕自身的按键链路注入按键 / 输入文本（与 keypress 的玩法层键位注入互补）：Esc 关闭任意屏幕、`e` 关闭背包、可向聊天框/命名栏/搜索框打字，无屏时 `no_screen` 失败 |
+| `keypress` | 按游戏绑定 ID 触发键位，例如 `key.inventory`；与 X11 窗口输入 `key_press` 不同 |
+| `key_gui` / `type_gui` | 向已打开的屏幕发送按键或文本。Esc 和背包键是否关闭界面取决于屏幕处理和按键设置，无屏时返回 `no_screen` |
 | `close_container` | 关闭当前容器 |
 | `drop_item` | 丢弃手中物品 |
 | `list_extensions` | 列出扩展与模组注册的命令（名称、说明、参数 schema）及已加载的扩展 jar |
@@ -279,7 +329,7 @@ claude mcp add calcite -- npx -y @bkm016/calcite mcp
 ## Node.js API
 
 ```js
-import { Client } from '@bkm016/calcite';
+import { Client } from '@wcpe/calcite';
 
 const bot = new Client({
   name: 'Bot1',
@@ -356,7 +406,8 @@ await bot.stop();
 | `item(slot?, { inventory })` | 查询单个物品与悬浮提示；省略 `slot` 时为手持物品，`inventory: false` 时按窗口槽位读取（物品的 `menuSlot`） |
 | `container({ waitMs })` / `closeContainer()` | 查询 / 关闭当前容器 |
 | `gui()` / `clickGui(x, y, { button })` | 查询当前打开的屏幕（含自定义 UI：类名、窗口与 gui 缩放尺寸）/ 以窗口像素坐标点击屏幕（与截图同一坐标系，内部换算 gui 缩放）；无屏时 `clickGui` 以 `no_screen` 失败。可达非容器槽位的自定义屏幕按钮——照着截图直接瞄准 |
-| `keyGui(key)` / `typeGui(text)` | 向屏幕自身的按键链路注入按键（GLFW 键名如 `escape`/`e`/`f5` 或十进制键码）/ 逐字符输入文本；Esc 关闭任意屏幕、`e` 关闭背包，适配 1.21.9+ 输入事件重构。与 `keypress` 互补：后者注入玩法层键位，屏幕打开后不会被消费 |
+| `keypress(key, { ticks, count })` | 触发游戏键位映射的按下计数，可按住指定 tick；例如 `await bot.keypress('key.inventory')` |
+| `keyGui(key)` / `typeGui(text)` | 向当前界面发送按键（GLFW 键名如 `escape`、`e`、`f5` 或十进制键码）或文本，实际效果由屏幕处理器和输入焦点决定。支持旧签名和 1.21.9+ 输入事件 |
 | `click(slot, { button, mode, inventory })` | 点击容器槽位；`inventory: true` 时 `slot` 按 `inventory()` 的背包编号（0–8 快捷栏、9–35 主背包、36–39 盔甲、40 副手）换算，否则是窗口槽位，即物品的 `menuSlot`（背包界面里副手是 45） |
 | `transfer(item, { to, count, slot })` | 在容器与背包之间搬运物品，返回 `{ item, moved, container }` |
 | `drop({ all })` | 丢弃手中物品 |
@@ -413,7 +464,7 @@ await bot.transfer('coal');                                 // 不指定槽位�
 `startPaperServer` 拉起一个一次性的 Paper 服务器，用来给插件写端到端测试：自动下载对应版本最新的 Paper 构建、按版本挑选 Java、写入离线模式与超平坦等测试默认配置，并装好 ViaVersion/ViaBackwards（Java 17+ 时）。
 
 ```ts
-import { Client, startPaperServer } from '@bkm016/calcite';
+import { Client, startPaperServer } from '@wcpe/calcite';
 
 const server = await startPaperServer({
   dir: '.e2e/server',
