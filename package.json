@@ -35,6 +35,7 @@
   "files": [
     "dist",
     "vendor/calcite-probe.jar",
+    "vendor/calcite-hmc-agent.jar",
     "README.md",
     "CHANGELOG.md",
     "THIRD_PARTY_NOTICES.md",

@@ -220,7 +220,7 @@ claude mcp add calcite -- npx -y @bkm016/calcite mcp
 
 | 工具 | 说明 |
 | --- | --- |
-| `launch_client` | 启动客户端，可指定服务器/单人世界、版本、离线用户名或微软账号、渲染模式、后台模式（`background`）、Linux GPU 加速选项、模组加载器与模组 |
+| `launch_client` | 启动客户端，可指定服务器/单人世界、版本、离线用户名或微软账号、渲染模式、`offlineRender`（离线账户跨平台渲染，仅限自动化测试）、后台模式（`background`）、Linux GPU 加速选项、模组加载器与模组 |
 | `stop_client` | 停止客户端 |
 | `list_clients` | 列出当前管理的客户端 |
 | `get_state` | 获取生命周期阶段与游戏状态（界面、坐标、朝向、速度、是否着地、生命值、维度、帧率、断开原因） |
@@ -258,6 +258,7 @@ claude mcp add calcite -- npx -y @bkm016/calcite mcp
 | `get_container` | 查询当前打开的容器（类型、标题、槽位物品；熔炉另含燃烧状态与进度） |
 | `transfer` | 在当前容器与背包之间按物品搬运，可指定数量与目标槽位 |
 | `click_slot` | 点击容器槽位，支持拾取、快速移动、数字键交换、丢弃等模式 |
+| `get_gui` / `click_gui` | 查询 / 点击当前打开的屏幕（含自定义 UI）：按窗口像素点击（与截图同一坐标系），可瞄准非容器槽位的自定义屏幕按钮，无屏时 `no_screen` 失败 |
 | `close_container` | 关闭当前容器 |
 | `drop_item` | 丢弃手中物品 |
 | `list_extensions` | 列出扩展与模组注册的命令（名称、说明、参数 schema）及已加载的扩展 jar |
@@ -353,6 +354,7 @@ await bot.stop();
 | `inventory()` / `selectSlot(n)` | 查询背包 / 切换快捷栏 |
 | `item(slot?, { inventory })` | 查询单个物品与悬浮提示；省略 `slot` 时为手持物品，`inventory: false` 时按窗口槽位读取（物品的 `menuSlot`） |
 | `container({ waitMs })` / `closeContainer()` | 查询 / 关闭当前容器 |
+| `gui()` / `clickGui(x, y, { button })` | 查询当前打开的屏幕（含自定义 UI：类名、窗口与 gui 缩放尺寸）/ 以窗口像素坐标点击屏幕（与截图同一坐标系，内部换算 gui 缩放）；无屏时 `clickGui` 以 `no_screen` 失败。可达非容器槽位的自定义屏幕按钮——照着截图直接瞄准 |
 | `click(slot, { button, mode, inventory })` | 点击容器槽位；`inventory: true` 时 `slot` 按 `inventory()` 的背包编号（0–8 快捷栏、9–35 主背包、36–39 盔甲、40 副手）换算，否则是窗口槽位，即物品的 `menuSlot`（背包界面里副手是 45） |
 | `transfer(item, { to, count, slot })` | 在容器与背包之间搬运物品，返回 `{ item, moved, container }` |
 | `drop({ all })` | 丢弃手中物品 |

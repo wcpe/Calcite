@@ -24,7 +24,7 @@ Flow: launch_client (the first launch of a version downloads ~0.5-1 GB and can t
 
 Observe: surroundings gives a map of the area with nearby blocks and entities — start there. find_blocks locates resources, get_entities lists entities with ids, get_state shows health, food and position, screenshot shows the view.
 
-Act: walk_to finds a path to a point; dig mines, attack and use (right click: chests, doors, placing blocks, eating) take entity ids or block coordinates. get_inventory, craft and select_slot handle items; get_container, transfer and click_slot work with chests and furnaces.
+Act: walk_to finds a path to a point; dig mines, attack and use (right click: chests, doors, placing blocks, eating) take entity ids or block coordinates. get_inventory, craft and select_slot handle items; get_container, transfer and click_slot work with chests and furnaces; get_gui and click_gui read and click arbitrary open screens (custom UIs included) by window pixel, aimable straight off a screenshot.
 
 Long actions (walk_to, dig, craft) accept background: true — follow them with get_task, cancel with stop_actions, and pass stopOnDamage to stop when attacked. One action runs at a time; starting another cancels the running one.
 

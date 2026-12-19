@@ -128,6 +128,35 @@ export function registerItemTools({ server, manager, tasks }: ToolContext): void
 
   tool(
     server,
+    'get_gui',
+    {
+      title: 'Open screen',
+      description:
+        'The open screen (custom UIs included, beyond containers): its class plus window and gui-scale dimensions needed to aim click_gui. screen is null when no screen is open.',
+      inputSchema: { client: clientName },
+    },
+    async ({ client }) => manager.resolve(client).gui(),
+  );
+
+  tool(
+    server,
+    'click_gui',
+    {
+      title: 'Click the open screen',
+      description:
+        'Left/right-clicks the open screen at window pixel x/y (the same space screenshots use) as a press+release pair; gui-scale conversion happens inside the client. Reaches custom screens whose buttons are no container slots — aim straight off a screenshot. Fails with no_screen when no screen is open.',
+      inputSchema: {
+        client: clientName,
+        x: z.number().describe('Window pixel x (screenshot space)'),
+        y: z.number().describe('Window pixel y (screenshot space)'),
+        button: z.number().int().min(0).max(2).default(0).describe('Mouse button: 0 left, 1 right, 2 middle'),
+      },
+    },
+    async ({ client, x, y, button }) => manager.resolve(client).clickGui(x, y, { button }),
+  );
+
+  tool(
+    server,
     'drop_item',
     {
       title: 'Drop item',

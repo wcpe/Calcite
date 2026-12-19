@@ -332,6 +332,12 @@ const COMMANDS: Record<string, ReplCommand> = {
     run: (c, [slot]) => c.item(optionalNumber(slot)),
   },
   keypress: { args: '<key> [ticks]', help: 'press a key binding, e.g. key.inventory', run: (c, args) => c.keypress(args[0], { ticks: args.length > 1 ? num(args, 1, 'ticks') : 0 }).then((out) => console.log(out)) },
+  gui: { help: 'the open screen (custom UIs included) and window/gui-scale dimensions', run: (c) => c.gui() },
+  clickgui: {
+    args: '<x> <y> [button]',
+    help: 'click the open screen at window pixel x/y (same space as screenshots)',
+    run: (c, args) => c.clickGui(num(args, 0, 'x'), num(args, 1, 'y'), { button: args.length > 2 ? num(args, 2, 'button') : 0 }).then((out) => console.log(out)),
+  },
   slot: { args: '<0-8>', help: 'select a hotbar slot', run: (c, args) => c.selectSlot(num(args, 0, 'slot')) },
   craft: {
     args: '<item> [count]',
