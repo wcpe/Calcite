@@ -81,13 +81,38 @@ final class Gui implements Ops.Module {
      * Calls {@code mouseClicked}/{@code mouseReleased} through the client mappings — production
      * runtimes carry obfuscated names, so a literal-name lookup would silently fail there.
      * A missing method is a hard failure: clicking nothing silently is worse than failing loudly.
+     *
+     * <p>Two API generations exist: up to 1.21.8 screens take {@code (double,double,int)}; since the
+     * input-event refactor (1.21.9+) the same methods take {@code (MouseButtonEvent[,boolean])}. The
+     * legacy shape is preferred when present — it needs no event construction — and the event shape
+     * is assembled reflectively otherwise, so one probe serves both generations.
      */
     private void invokeMouse(Object screen, String name, double sx, double sy, int button) throws Exception {
-        Method m = ref.method(screen.getClass(), name, 3, "double", "double", "int");
-        if (m == null) {
-            throw new ProbeException("unsupported", "Screen method not found on this client: " + name);
+        Method legacy = ref.method(screen.getClass(), name, 3, "double", "double", "int");
+        if (legacy != null) {
+            legacy.invoke(screen, sx, sy, button);
+            return;
         }
-        m.invoke(screen, sx, sy, button);
+        if ("mouseClicked".equals(name)) {
+            Method m = ref.method(screen.getClass(), name, 2, "net.minecraft.client.input.MouseButtonEvent", "boolean");
+            if (m != null) {
+                m.invoke(screen, mouseButtonEvent(sx, sy, button), false);
+                return;
+            }
+        } else if ("mouseReleased".equals(name)) {
+            Method m = ref.method(screen.getClass(), name, 1, "net.minecraft.client.input.MouseButtonEvent");
+            if (m != null) {
+                m.invoke(screen, mouseButtonEvent(sx, sy, button));
+                return;
+            }
+        }
+        throw new ProbeException("unsupported", "Screen method not found on this client: " + name);
+    }
+
+    /** {@code new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0))} of the input-event generation. */
+    private Object mouseButtonEvent(double sx, double sy, int button) throws Exception {
+        Object info = ref.construct("net.minecraft.client.input.MouseButtonInfo", button, 0);
+        return ref.construct("net.minecraft.client.input.MouseButtonEvent", sx, sy, info);
     }
 
     private static double number(Object v) {
