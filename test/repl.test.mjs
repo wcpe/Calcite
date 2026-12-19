@@ -52,6 +52,8 @@ test('commands parse their arguments', async () => {
   await execute(client, ':mclick 530 316 3');
   await execute(client, ':key Escape 2');
   await execute(client, ':pan 45 -10 0.5');
+  await execute(client, ':gui');
+  await execute(client, ':clickgui 120 80 1');
   assert.deepEqual(calls, [
     ['walkTo', 10, -20, { y: undefined }],
     ['look', { x: 1, y: 2, z: 3 }],
@@ -74,6 +76,8 @@ test('commands parse their arguments', async () => {
     ['mouseClick', { x: 530, y: 316, button: 3 }],
     ['keyPress', 'Escape', { repeat: 2 }],
     ['panLook', { dyaw: 45, dpitch: -10, durationMs: 500 }],
+    ['gui'],
+    ['clickGui', 120, 80, { button: 1 }],
   ]);
 });
 

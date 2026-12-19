@@ -52,6 +52,12 @@ export function registerLifecycleTools({ server, manager, paths, defaults }: Too
           .optional()
           .describe('Renderer mode: "always" (default on macOS interactive), "on-demand" (default on Linux/Windows/background), or "off"'),
         headlessIdle: z.boolean().optional().describe('With render "off", skip idle world drawing (crosshair updates at tick rate)'),
+        offlineRender: z
+          .boolean()
+          .optional()
+          .describe(
+            'Render with an offline account outside Linux (Windows/macOS): injects a small javaagent into the launcher JVM that lifts HeadlessMC offline headless enforcement. Automated testing of your own online-mode=false servers only',
+          ),
         background: z
           .boolean()
           .optional()
@@ -89,6 +95,7 @@ export function registerLifecycleTools({ server, manager, paths, defaults }: Too
         account,
         render: a.render ?? defaults.render,
         headlessIdle: a.headlessIdle ?? defaults.headlessIdle,
+        offlineRender: a.offlineRender ?? defaults.offlineRender,
         background: a.background ?? defaults.background,
         gpu: a.gpu ?? defaults.gpu,
         memory: a.memory ?? defaults.memory,
