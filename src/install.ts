@@ -18,11 +18,15 @@ function probeJarSource(): string {
   return process.env.CALCITE_PROBE_JAR || fileURLToPath(new URL('../vendor/calcite-probe.jar', import.meta.url));
 }
 
-/** Copies the probe jar to the space-free probe directory (content-addressed). */
-export async function installProbe(paths: CalcitePaths): Promise<string> {
-  const source = await readFile(probeJarSource());
+function hmcAgentJarSource(): string {
+  return process.env.CALCITE_HMC_AGENT_JAR || fileURLToPath(new URL('../vendor/calcite-hmc-agent.jar', import.meta.url));
+}
+
+/** Copies a jar into the space-free probe directory (content-addressed). */
+async function installJar(paths: CalcitePaths, sourceFile: string, baseName: string): Promise<string> {
+  const source = await readFile(sourceFile);
   const hash = createHash('sha256').update(source).digest('hex').slice(0, 12);
-  const target = join(paths.probe, `calcite-probe-${hash}.jar`);
+  const target = join(paths.probe, `${baseName}-${hash}.jar`);
   try {
     await stat(target);
   } catch {
@@ -33,6 +37,16 @@ export async function installProbe(paths: CalcitePaths): Promise<string> {
     await rm(tmp, { force: true });
   }
   return target;
+}
+
+/** Copies the probe jar to the space-free probe directory (content-addressed). */
+export async function installProbe(paths: CalcitePaths): Promise<string> {
+  return installJar(paths, probeJarSource(), 'calcite-probe');
+}
+
+/** Copies the HeadlessMC offline-render agent jar to the space-free probe directory (content-addressed). */
+export async function installHmcAgent(paths: CalcitePaths): Promise<string> {
+  return installJar(paths, hmcAgentJarSource(), 'calcite-hmc-agent');
 }
 
 function assetsMarker(paths: CalcitePaths, json: VersionJson): string | undefined {

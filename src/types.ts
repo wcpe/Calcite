@@ -101,6 +101,13 @@ export interface ClientOptions {
   /** With render 'off', skip idle world drawing. Crosshair updates then follow game ticks instead of frames. */
   headlessIdle?: boolean;
   /**
+   * Opt-in: render with an offline account outside Linux (Windows/macOS). HeadlessMC deliberately forces offline
+   * launches headless unless Xvfb is detected (anti-piracy; its escape hatch is Linux-only), so calcite injects a small
+   * javaagent into the HeadlessMC launcher JVM that lifts this enforcement. Intended for legitimate automated testing
+   * of servers you control (online-mode=false). Do not use it to play the game without owning a copy.
+   */
+  offlineRender?: boolean;
+  /**
    * Unattended background mode (default false). On macOS, default mode shows a normal visible window that never steals
    * focus or keyboard/mouse from the user; setting {@code background: true} hides the GLFW window ({@code GLFW_VISIBLE=false}),
    * defaults {@code render} to {@code 'on-demand'} and keeps {@code maxFps} low. On Linux, prefers virtual Xvfb display.

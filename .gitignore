@@ -8,3 +8,4 @@ examples/*/build/
 examples/*/*.jar
 .e2e/
 .vscode/
+hmc-agent/build/
