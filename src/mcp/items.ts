@@ -157,6 +157,36 @@ export function registerItemTools({ server, manager, tasks }: ToolContext): void
 
   tool(
     server,
+    'key_gui',
+    {
+      title: 'Press a key inside the open screen',
+      description:
+        'Feeds a key press+release into the open screen\'s own key event chain — unlike keypress, which injects the gameplay key-mapping edge that open screens never read. The inventory closes on its toggle key ("e"), every screen closes on "escape". key is a GLFW name case-insensitively (escape, enter, tab, space, a-z, 0-9, f1-f12, arrows) or a raw key code as a decimal string. Fails with no_screen when no screen is open.',
+      inputSchema: {
+        client: clientName,
+        key: z.string().min(1).describe('GLFW key name or raw decimal key code, e.g. "escape" or "e"'),
+      },
+    },
+    async ({ client, key }) => manager.resolve(client).keyGui(key),
+  );
+
+  tool(
+    server,
+    'type_gui',
+    {
+      title: 'Type text into the open screen',
+      description:
+        'Types text into the open screen (chat input, anvil rename, search boxes) through the screen\'s character event chain, one event per character like a real keyboard. Fails with no_screen when no screen is open.',
+      inputSchema: {
+        client: clientName,
+        text: z.string().min(1).max(256).describe('Text to type'),
+      },
+    },
+    async ({ client, text }) => manager.resolve(client).typeGui(text),
+  );
+
+  tool(
+    server,
     'drop_item',
     {
       title: 'Drop item',

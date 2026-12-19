@@ -259,6 +259,7 @@ claude mcp add calcite -- npx -y @bkm016/calcite mcp
 | `transfer` | 在当前容器与背包之间按物品搬运，可指定数量与目标槽位 |
 | `click_slot` | 点击容器槽位，支持拾取、快速移动、数字键交换、丢弃等模式 |
 | `get_gui` / `click_gui` | 查询 / 点击当前打开的屏幕（含自定义 UI）：按窗口像素点击（与截图同一坐标系），可瞄准非容器槽位的自定义屏幕按钮，无屏时 `no_screen` 失败 |
+| `key_gui` / `type_gui` | 向屏幕自身的按键链路注入按键 / 输入文本（与 keypress 的玩法层键位注入互补）：Esc 关闭任意屏幕、`e` 关闭背包、可向聊天框/命名栏/搜索框打字，无屏时 `no_screen` 失败 |
 | `close_container` | 关闭当前容器 |
 | `drop_item` | 丢弃手中物品 |
 | `list_extensions` | 列出扩展与模组注册的命令（名称、说明、参数 schema）及已加载的扩展 jar |
@@ -355,6 +356,7 @@ await bot.stop();
 | `item(slot?, { inventory })` | 查询单个物品与悬浮提示；省略 `slot` 时为手持物品，`inventory: false` 时按窗口槽位读取（物品的 `menuSlot`） |
 | `container({ waitMs })` / `closeContainer()` | 查询 / 关闭当前容器 |
 | `gui()` / `clickGui(x, y, { button })` | 查询当前打开的屏幕（含自定义 UI：类名、窗口与 gui 缩放尺寸）/ 以窗口像素坐标点击屏幕（与截图同一坐标系，内部换算 gui 缩放）；无屏时 `clickGui` 以 `no_screen` 失败。可达非容器槽位的自定义屏幕按钮——照着截图直接瞄准 |
+| `keyGui(key)` / `typeGui(text)` | 向屏幕自身的按键链路注入按键（GLFW 键名如 `escape`/`e`/`f5` 或十进制键码）/ 逐字符输入文本；Esc 关闭任意屏幕、`e` 关闭背包，适配 1.21.9+ 输入事件重构。与 `keypress` 互补：后者注入玩法层键位，屏幕打开后不会被消费 |
 | `click(slot, { button, mode, inventory })` | 点击容器槽位；`inventory: true` 时 `slot` 按 `inventory()` 的背包编号（0–8 快捷栏、9–35 主背包、36–39 盔甲、40 副手）换算，否则是窗口槽位，即物品的 `menuSlot`（背包界面里副手是 45） |
 | `transfer(item, { to, count, slot })` | 在容器与背包之间搬运物品，返回 `{ item, moved, container }` |
 | `drop({ all })` | 丢弃手中物品 |

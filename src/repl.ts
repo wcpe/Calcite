@@ -338,6 +338,22 @@ const COMMANDS: Record<string, ReplCommand> = {
     help: 'click the open screen at window pixel x/y (same space as screenshots)',
     run: (c, args) => c.clickGui(num(args, 0, 'x'), num(args, 1, 'y'), { button: args.length > 2 ? num(args, 2, 'button') : 0 }).then((out) => console.log(out)),
   },
+  guikey: {
+    args: '<key>',
+    help: 'press a key inside the open screen, e.g. escape or e (screens close on their own key chain)',
+    run: (c, args) => {
+      if (!args[0]) throw usage('guikey');
+      return c.keyGui(args[0]).then((out) => console.log(out));
+    },
+  },
+  guitype: {
+    args: '<text>',
+    help: 'type text into the open screen (chat input, rename fields, search boxes)',
+    run: (c, args, raw) => {
+      if (!raw) throw usage('guitype');
+      return c.typeGui(raw).then((out) => console.log(out));
+    },
+  },
   slot: { args: '<0-8>', help: 'select a hotbar slot', run: (c, args) => c.selectSlot(num(args, 0, 'slot')) },
   craft: {
     args: '<item> [count]',
