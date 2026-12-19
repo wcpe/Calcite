@@ -277,6 +277,26 @@ export class Client extends ClientCore {
     return this.requireProbe().request('guiclick', { x, y, button: opts.button ?? 0 });
   }
 
+  /**
+   * Presses a key inside the open screen as a press+release pair. Unlike {@link keypress} — which injects the
+   * key-mapping click edge that only gameplay-level consumption polls — this feeds the screen's own key event
+   * chain: the inventory closes on its toggle key, every screen closes on Escape. {@code key} is a GLFW name
+   * ("escape", "enter", "e", "f5", case-insensitive) or a raw key code as a decimal string. Fails with
+   * {@code no_screen} when no screen is open and with {@code unknown_key} for unrecognized names.
+   */
+  async keyGui(key: string): Promise<{ screen: string; key: string; keyCode: number }> {
+    return this.requireProbe().request('guikey', { key });
+  }
+
+  /**
+   * Types text into the open screen (chat input, anvil rename, search boxes) through the screen's character
+   * event chain — one event per codepoint, like a real keyboard. Fails with {@code no_screen} when no screen
+   * is open.
+   */
+  async typeGui(text: string): Promise<{ screen: string; characters: number }> {
+    return this.requireProbe().request('guitype', { text });
+  }
+
   /** The open container (chest, furnace, villager trade, ...) or the inventory; {@code waitMs} waits for one to open. */
   async container(opts: { waitMs?: number } = {}): Promise<ContainerInfo> {
     const waitMs = opts.waitMs ?? 0;
