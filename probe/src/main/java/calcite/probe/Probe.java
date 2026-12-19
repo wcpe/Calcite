@@ -292,7 +292,8 @@ public final class Probe {
         Render r = new Render(g, ref);
         FramebufferRecorder fbRecorder = new FramebufferRecorder(g, hooks, this::sendEvent);
         Ops.Module[] modules = {
-                world, controls, status, actions, r, fbRecorder,
+                world, controls, status, actions, r,
+                new Gui(g, ref), fbRecorder,
                 new Session(g, ref),
                 new Worlds(g, ref),
                 new Inventory(g, ref, menus),
