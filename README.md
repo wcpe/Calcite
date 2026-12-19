@@ -309,6 +309,7 @@ await bot.stop();
 | `world` | 单人世界：存档名，或 `{ name, create?, gameMode?, seed? }`；存档不存在时默认新建（允许作弊），`stop()` 时先存档 |
 | `account` | `{ type: 'offline', username }` 或 `{ type: 'microsoft', name? }` |
 | `render` | `on-demand`、`always`、`off`；macOS 非后台模式默认 `always`，其余默认 `on-demand` |
+| `offlineRender` | 显式开启后（默认 `false`），离线账户在 Windows/macOS 也可渲染与截图：calcite 会向 HeadlessMC 启动器 JVM 注入一个极小的 javaagent，解除其对离线账户的强制无头（HeadlessMC 的反盗版策略，Xvfb 放行通道仅限 Linux）。仅限对自己控制的 online-mode=false 服务器做自动化测试使用 |
 | `background` | 无人值守后台模式（默认 `false`）；设为 `true` 时隐藏游戏窗口（`GLFW_VISIBLE=false`），macOS 下附加 `-Dapple.awt.UIElement=true` 并回落按需渲染 |
 | `gpu` | Linux GPU 加速：`auto`（默认）、`off`、指定设备（`/dev/dri/renderD128`、`egl0`、`0`、`nvidia`、`amd`、`intel`）或无头 Xorg 备选（`xorg`、`xorg::1`）；在 Windows / macOS 上忽略 |
 | `loader` | 模组加载器：`fabric`、`forge`、`neoforge`，可加 `@<版本>` |
