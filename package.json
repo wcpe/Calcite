@@ -39,7 +39,8 @@
     "README.md",
     "CHANGELOG.md",
     "THIRD_PARTY_NOTICES.md",
-    "LICENSE"
+    "LICENSE",
+    "skills"
   ],
   "scripts": {
     "build": "npm run build:probe && npm run build:hmc-agent && npm run build:ts",
@@ -51,7 +52,10 @@
     "format": "prettier --write .",
     "prepack": "npm run build",
     "prepare": "node scripts/prepare.mjs",
-    "build:hmc-agent": "node scripts/build-hmc-agent.mjs"
+    "build:hmc-agent": "node scripts/build-hmc-agent.mjs",
+    "dev:global": "npm run build && npm install -g . --ignore-scripts --no-audit --no-fund && npm run check:global",
+    "dev:setup": "npm run dev:global && node dist/cli.js skills install --global",
+    "check:global": "node scripts/check-global.mjs && calcite --version"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

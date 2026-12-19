@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Calcite 源码开发'
+  short_description: '从当前仓库构建并验证全局 CLI、探针产物和 MCP 服务'
+  default_prompt: '用 $calcite-dev 从当前源码更新全局 Calcite，检查 PATH、两份 JAR 与实际 MCP 入口。'

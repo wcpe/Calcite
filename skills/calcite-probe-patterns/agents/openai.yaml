@@ -1,0 +1,5 @@
+interface:
+  display_name: "Calcite 探针与扩展"
+  short_description: "为 Calcite 编写 Java 扩展，核对服务注册、游戏线程和版本映射"
+  brand_color: "#15803D"
+  default_prompt: "用 $calcite-probe-patterns 从可编译的探针扩展示例开始，实现一个读取当前屏幕的命令并说明怎样验证。"
