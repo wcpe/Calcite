@@ -10,6 +10,9 @@ import { getManifest } from './mojang.js';
 import { resolvePaths } from './paths.js';
 import { detectAvailableEncoders } from './recorder.js';
 import { runRepl } from './repl.js';
+import { installSkills, listSkillPath, listSkills, readSkill, skillStatus, uninstallSkills } from './skills.js';
+import { setup } from './setup.js';
+import { listSchemas } from './schema.js';
 import { VERSION } from './version.js';
 
 const out = (line = '') => process.stdout.write(`${line}\n`);
@@ -62,6 +65,99 @@ const program = new Command()
   });
 
 program
+  .command('schema')
+  .description('Inspect the current MCP tool schemas')
+  .argument('[tool]', 'tool name such as launch_client or get_state')
+  .option('--json', 'print JSON output', true)
+  .action(async (tool?: string) => {
+    try {
+      out(JSON.stringify(await listSchemas(tool), null, 2));
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+const skillsCommand = program.command('skills').description('List, read, install and remove bundled Agent Skills');
+
+skillsCommand
+  .command('list')
+  .description('List bundled skills or files under one skill')
+  .argument('[target]', 'skill name or skill/path')
+  .action(async (target?: string) => {
+    try {
+      if (!target) {
+        out(
+          JSON.stringify(
+            (await listSkills()).map(({ name, description, version }) => ({ name, description, version })),
+            null,
+            2,
+          ),
+        );
+        return;
+      }
+      out(JSON.stringify({ path: target, entries: await listSkillPath(target) }, null, 2));
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+skillsCommand
+  .command('read')
+  .description('Read one bundled skill document')
+  .argument('<target>', 'skill name or skill/path')
+  .option('--json', 'print a JSON envelope')
+  .action(async (target: string, options: { json?: boolean }) => {
+    try {
+      const skill = await readSkill(target);
+      if (options.json) out(JSON.stringify(skill, null, 2));
+      else process.stdout.write(skill.content);
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+skillsCommand
+  .command('status')
+  .description('Show bundled and installed skill status')
+  .action(async () => {
+    try {
+      out(JSON.stringify(await skillStatus(), null, 2));
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+for (const action of ['install', 'uninstall'] as const) {
+  skillsCommand
+    .command(action)
+    .description(action === 'install' ? 'Install bundled skills' : 'Remove bundled skills')
+    .option('-g, --global', 'use the user-wide .agents/skills directory')
+    .option('-p, --project', 'use the current project .agents/skills directory')
+    .option('--dry-run', 'show changes without applying them')
+    .action(async (options: { global?: boolean; project?: boolean; dryRun?: boolean }) => {
+      try {
+        const result = action === 'install' ? await installSkills(options) : await uninstallSkills(options);
+        result.forEach(out);
+      } catch (err) {
+        fail(err);
+      }
+    });
+}
+
+program
+  .command('setup')
+  .description('Install the published CLI and bundled Agent Skills')
+  .option('--skills-only', 'only install bundled skills')
+  .option('--dry-run', 'show planned changes without applying them')
+  .action(async (options: { skillsOnly?: boolean; dryRun?: boolean }) => {
+    try {
+      await setup(options);
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+program
   .command('launch')
   .description('Launch a client and control it from the terminal')
   .argument('[server]', 'host[:port] to join')
@@ -83,7 +179,11 @@ program
     ]),
   )
   .option('--headless-idle', 'skip idle world drawing with --render off (crosshair updates at tick rate)')
-  .option('--offline-render', 'render with an offline account outside Linux (automated testing only; lifts HeadlessMC offline headless enforcement)', false)
+  .option(
+    '--offline-render',
+    'render with an offline account outside Linux (automated testing only; lifts HeadlessMC offline headless enforcement)',
+    false,
+  )
   .option('--background', 'unattended background mode (hides window on macOS, prefers Xvfb on Linux)', false)
   .option(
     '--gpu <mode>',

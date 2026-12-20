@@ -11,7 +11,7 @@ import { logger } from './log.js';
 
 const log = logger('net');
 
-export const USER_AGENT = 'calcite (+https://github.com/bkm016/Calcite)';
+export const USER_AGENT = 'calcite (+https://github.com/wcpe/calcite)';
 
 export class HttpError extends Error {
   constructor(

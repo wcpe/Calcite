@@ -1,13 +1,16 @@
 {
-  "name": "@bkm016/calcite",
-  "version": "0.6.0",
-  "description": "Drive a real Minecraft Java client from code or AI agents: launch, join servers, read client-side entities, chat, run commands and take screenshots. Ships a CLI and an MCP server.",
+  "name": "@wcpe/calcite",
+  "version": "0.7.0",
+  "description": "A self-maintained fork of Calcite for driving real Minecraft Java clients from code or AI agents. Upstream: https://github.com/Bkm016/Calcite.",
   "type": "module",
   "license": "MIT",
   "author": "黑 <b@taboo.sh>",
+  "contributors": [
+    "wcpe (https://github.com/wcpe)"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Bkm016/Calcite.git"
+    "url": "git+https://github.com/wcpe/calcite.git"
   },
   "keywords": [
     "minecraft",
@@ -34,6 +37,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "vendor/calcite-probe.jar",
     "vendor/calcite-hmc-agent.jar",
     "README.md",
@@ -45,6 +49,9 @@
     "build": "npm run build:probe && npm run build:hmc-agent && npm run build:ts",
     "build:ts": "tsc -p tsconfig.json",
     "build:probe": "node scripts/build-probe.mjs",
+    "dev:global": "npm run build && npm install -g . --ignore-scripts --no-audit --no-fund && npm run check:global",
+    "dev:setup": "npm run dev:global && node dist/cli.js skills install --global",
+    "check:global": "node scripts/check-global.mjs && calcite --version",
     "test": "npm run build && node --test && node scripts/probe-tests.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint . && prettier --check .",

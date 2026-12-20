@@ -1,0 +1,5 @@
+interface:
+  display_name: '使用 Calcite'
+  short_description: '连接本机 Calcite，选择 CLI、交互命令、Node 或 MCP 驱动客户端'
+  brand_color: '#15803D'
+  default_prompt: '用 $calcite-usage 检查运行环境，列出客户端，并按我的目标选择合适的控制方式。'

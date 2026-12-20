@@ -1,0 +1,5 @@
+interface:
+  display_name: '诊断 Calcite'
+  short_description: '定位全局构建、MCP 连接、客户端启动、扩展加载和输入渲染故障'
+  brand_color: '#15803D'
+  default_prompt: '用 $calcite-debug 根据错误码和最近一次可复现的失败，找出问题所在的层并做最小复测。'

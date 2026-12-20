@@ -176,7 +176,7 @@ export function registerItemTools({ server, manager, tasks }: ToolContext): void
     {
       title: 'Type text into the open screen',
       description:
-        'Types text into the open screen (chat input, anvil rename, search boxes) through the screen\'s character event chain, one event per character like a real keyboard. Fails with no_screen when no screen is open.',
+        "Types text into the open screen (chat input, anvil rename, search boxes) through the screen's character event chain, one event per character like a real keyboard. Fails with no_screen when no screen is open.",
       inputSchema: {
         client: clientName,
         text: z.string().min(1).max(256).describe('Text to type'),

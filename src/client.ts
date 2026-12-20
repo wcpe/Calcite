@@ -263,7 +263,13 @@ export class Client extends ClientCore {
    * The open screen (custom UIs included): its class and the window/gui-scale dimensions.
    * {@code null} screen means no screen is open.
    */
-  async gui(): Promise<{ screen: string | null; windowWidth?: number; windowHeight?: number; guiScaledWidth?: number; guiScaledHeight?: number }> {
+  async gui(): Promise<{
+    screen: string | null;
+    windowWidth?: number;
+    windowHeight?: number;
+    guiScaledWidth?: number;
+    guiScaledHeight?: number;
+  }> {
     return this.requireProbe().request('gui', {});
   }
 
