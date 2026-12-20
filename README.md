@@ -135,6 +135,8 @@ git push origin v0.7.0
 
 GitHub Actions 会从 tag 解析版本号，在构建和打包阶段同步更新 `package.json` 与 `package-lock.json`，然后发布对应版本的 `@wcpe/calcite`。日常开发时，仓库文件中的版本号作为本地开发默认值，发布 tag 会覆盖它。
 
+npm 发布使用 Trusted Publishing 的 OIDC 认证，不需要在 GitHub Secrets 中保存长期 npm Token。请在 npm 包设置的 Trusted Publisher 中选择 GitHub Actions，填写组织或用户 `wcpe`、仓库 `Calcite`、工作流文件 `ci.yml`，并允许直接执行 `npm publish`。
+
 上游 Calcite 的更新可以通过 `upstream` remote 获取，再根据本仓库的改动决定合并和发布版本。
 
 ## 命令行

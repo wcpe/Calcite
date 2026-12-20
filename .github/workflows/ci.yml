@@ -109,11 +109,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
           registry-url: 'https://registry.npmjs.org'
-          cache: npm
+          package-manager-cache: false
 
       - name: Resolve version and validate tag
         id: meta
@@ -176,7 +176,6 @@ jobs:
       - name: Publish to npm
         if: ${{ inputs.dry_run != true }}
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ steps.meta.outputs.version }}
           DIST_TAG: ${{ steps.meta.outputs.dist_tag }}
           TARBALL: ${{ steps.pack.outputs.tarball }}
