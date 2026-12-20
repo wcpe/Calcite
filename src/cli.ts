@@ -422,7 +422,14 @@ program
     const { runMcpStdio } = await import('./mcp/index.js');
     // stdout belongs to the protocol; logs go to stderr
     await runMcpStdio({
-      defaults: { render: o.render, background: o.background, gpu: o.gpu, memory: o.memory, extensions: o.ext.length ? o.ext : undefined, arthas: o.arthas },
+      defaults: {
+        render: o.render,
+        background: o.background,
+        gpu: o.gpu,
+        memory: o.memory,
+        extensions: o.ext.length ? o.ext : undefined,
+        arthas: o.arthas,
+      },
     });
   });
 

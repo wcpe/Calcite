@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ARTHAS_ARCHIVE_SHA256, ARTHAS_REQUIRED_FILES, ARTHAS_VERSION, arthasRuntimeDir, ensureArthas } from '../dist/arthas-install.js';
+import { ARTHAS_ARCHIVE_SHA256, ARTHAS_REQUIRED_FILES, ARTHAS_VERSION, arthasRuntimeDir, ensureArthas } from '../dist/arthas/install.js';
 import { probeConfig } from '../dist/launch.js';
 import { resolvePaths } from '../dist/paths.js';
 
