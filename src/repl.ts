@@ -331,12 +331,19 @@ const COMMANDS: Record<string, ReplCommand> = {
     help: 'item details and tooltip (no slot = the held item)',
     run: (c, [slot]) => c.item(optionalNumber(slot)),
   },
-  keypress: { args: '<key> [ticks]', help: 'press a key binding, e.g. key.inventory', run: (c, args) => c.keypress(args[0], { ticks: args.length > 1 ? num(args, 1, 'ticks') : 0 }).then((out) => console.log(out)) },
+  keypress: {
+    args: '<key> [ticks]',
+    help: 'press a key binding, e.g. key.inventory',
+    run: (c, args) => c.keypress(args[0], { ticks: args.length > 1 ? num(args, 1, 'ticks') : 0 }).then((out) => console.log(out)),
+  },
   gui: { help: 'the open screen (custom UIs included) and window/gui-scale dimensions', run: (c) => c.gui() },
   clickgui: {
     args: '<x> <y> [button]',
     help: 'click the open screen at window pixel x/y (same space as screenshots)',
-    run: (c, args) => c.clickGui(num(args, 0, 'x'), num(args, 1, 'y'), { button: args.length > 2 ? num(args, 2, 'button') : 0 }).then((out) => console.log(out)),
+    run: (c, args) =>
+      c
+        .clickGui(num(args, 0, 'x'), num(args, 1, 'y'), { button: args.length > 2 ? num(args, 2, 'button') : 0 })
+        .then((out) => console.log(out)),
   },
   guikey: {
     args: '<key>',

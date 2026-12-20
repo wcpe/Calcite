@@ -45,7 +45,12 @@ export async function listSchemas(tool?: string): Promise<unknown> {
   const child = spawn(process.execPath, [cli, 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   const stdin = child.stdin;
   try {
-    await request(child, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'calcite-schema', version: '1' } }, 1);
+    await request(
+      child,
+      'initialize',
+      { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'calcite-schema', version: '1' } },
+      1,
+    );
     stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     const reply = await request(child, 'tools/list', {}, 2);
     const tools = reply.result?.tools ?? [];

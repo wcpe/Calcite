@@ -33,7 +33,20 @@ test('every tool is documented and has an object schema', async (t) => {
   const { tools } = await mcp.listTools();
   assert.ok(tools.length >= 30, `${tools.length} tools`);
   const names = new Set(tools.map((x) => x.name));
-  for (const name of ['launch_client', 'stop_client', 'get_state', 'surroundings', 'walk_to', 'craft', 'wait_for', 'account_list', 'get_gui', 'click_gui', 'key_gui', 'type_gui']) {
+  for (const name of [
+    'launch_client',
+    'stop_client',
+    'get_state',
+    'surroundings',
+    'walk_to',
+    'craft',
+    'wait_for',
+    'account_list',
+    'get_gui',
+    'click_gui',
+    'key_gui',
+    'type_gui',
+  ]) {
     assert.ok(names.has(name), `missing ${name}`);
   }
   const launchTool = tools.find((x) => x.name === 'launch_client');

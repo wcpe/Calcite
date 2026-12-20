@@ -86,7 +86,13 @@ skillsCommand
   .action(async (target?: string) => {
     try {
       if (!target) {
-        out(JSON.stringify((await listSkills()).map(({ name, description, version }) => ({ name, description, version })), null, 2));
+        out(
+          JSON.stringify(
+            (await listSkills()).map(({ name, description, version }) => ({ name, description, version })),
+            null,
+            2,
+          ),
+        );
         return;
       }
       out(JSON.stringify({ path: target, entries: await listSkillPath(target) }, null, 2));
@@ -173,7 +179,11 @@ program
     ]),
   )
   .option('--headless-idle', 'skip idle world drawing with --render off (crosshair updates at tick rate)')
-  .option('--offline-render', 'render with an offline account outside Linux (automated testing only; lifts HeadlessMC offline headless enforcement)', false)
+  .option(
+    '--offline-render',
+    'render with an offline account outside Linux (automated testing only; lifts HeadlessMC offline headless enforcement)',
+    false,
+  )
   .option('--background', 'unattended background mode (hides window on macOS, prefers Xvfb on Linux)', false)
   .option(
     '--gpu <mode>',

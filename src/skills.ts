@@ -46,8 +46,15 @@ async function exists(path: string): Promise<boolean> {
 async function frontmatter(path: string): Promise<{ description: string; version?: string }> {
   const text = await readFile(path, 'utf8');
   const metadata = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
-  const description = /^description:\s*(.+)$/m.exec(metadata)?.[1]?.trim().replace(/^["']|["']$/g, '') ?? '';
-  const version = /^version:\s*(.+)$/m.exec(metadata)?.[1]?.trim().replace(/^["']|["']$/g, '');
+  const description =
+    /^description:\s*(.+)$/m
+      .exec(metadata)?.[1]
+      ?.trim()
+      .replace(/^["']|["']$/g, '') ?? '';
+  const version = /^version:\s*(.+)$/m
+    .exec(metadata)?.[1]
+    ?.trim()
+    .replace(/^["']|["']$/g, '');
   return { description, ...(version ? { version } : {}) };
 }
 
@@ -83,10 +90,12 @@ export async function listSkillPath(target: string): Promise<{ path: string; dir
   const skillRoot = resolve(skill) + (process.platform === 'win32' ? '\\' : '/');
   if (clean !== resolve(skill) && !clean.startsWith(skillRoot)) throw new Error('Skill path escapes the skill directory: ' + target);
   const entries = await readdir(clean, { withFileTypes: true });
-  return entries.sort((left, right) => left.name.localeCompare(right.name)).map((entry) => ({
-    path: relative(skill, join(clean, entry.name)).replaceAll('\\', '/'),
-    directory: entry.isDirectory(),
-  }));
+  return entries
+    .sort((left, right) => left.name.localeCompare(right.name))
+    .map((entry) => ({
+      path: relative(skill, join(clean, entry.name)).replaceAll('\\', '/'),
+      directory: entry.isDirectory(),
+    }));
 }
 
 async function managed(path: string): Promise<boolean> {
@@ -102,18 +111,20 @@ async function managed(path: string): Promise<boolean> {
 export async function skillStatus(root = process.cwd()): Promise<SkillStatus[]> {
   const skills = await listSkills();
   const project = projectRoot(root);
-  return Promise.all(skills.map(async (skill) => {
-    const globalPath = join(globalRoot, skill.name);
-    const projectPath = join(project, skill.name);
-    return {
-      name: skill.name,
-      bundled: true,
-      global: await managed(globalPath),
-      project: await managed(projectPath),
-      globalPath,
-      projectPath,
-    };
-  }));
+  return Promise.all(
+    skills.map(async (skill) => {
+      const globalPath = join(globalRoot, skill.name);
+      const projectPath = join(project, skill.name);
+      return {
+        name: skill.name,
+        bundled: true,
+        global: await managed(globalPath),
+        project: await managed(projectPath),
+        globalPath,
+        projectPath,
+      };
+    }),
+  );
 }
 
 async function installOne(skill: SkillInfo, destination: string, dryRun: boolean): Promise<string> {
@@ -129,7 +140,9 @@ async function installOne(skill: SkillInfo, destination: string, dryRun: boolean
   return 'installed ' + skill.name + ' -> ' + target;
 }
 
-export async function installSkills(options: { global?: boolean; project?: boolean; dryRun?: boolean; root?: string } = {}): Promise<string[]> {
+export async function installSkills(
+  options: { global?: boolean; project?: boolean; dryRun?: boolean; root?: string } = {},
+): Promise<string[]> {
   const targetGlobal = options.global ?? !options.project;
   const targetProject = options.project ?? false;
   const skills = await listSkills();
@@ -141,7 +154,9 @@ export async function installSkills(options: { global?: boolean; project?: boole
   return output;
 }
 
-export async function uninstallSkills(options: { global?: boolean; project?: boolean; dryRun?: boolean; root?: string } = {}): Promise<string[]> {
+export async function uninstallSkills(
+  options: { global?: boolean; project?: boolean; dryRun?: boolean; root?: string } = {},
+): Promise<string[]> {
   const targetGlobal = options.global ?? !options.project;
   const targetProject = options.project ?? false;
   const statuses = await skillStatus(options.root);
