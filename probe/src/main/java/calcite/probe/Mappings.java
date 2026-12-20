@@ -191,6 +191,54 @@ public final class Mappings {
         return entry;
     }
 
+    /** Mapping entry for an official class name, or null. */
+    public ClassEntry byNamed(String named) {
+        return byNamed.get(named);
+    }
+
+    /**
+     * Official names of the classes that match {@code fragment}, for resolving a name the user only half
+     * remembers. At most {@code limit} entries.
+     *
+     * <p>Ranked so the likely intent comes first: a class whose simple name contains the fragment beats one whose
+     * package happens to contain it, which keeps "Minecraft" from answering with {@code net.minecraft.nbt.Tag}.
+     * Shorter simple names win inside each group.</p>
+     */
+    public List<String> search(String fragment, int limit) {
+        final List<String> found = new ArrayList<String>();
+        if (fragment == null || fragment.isEmpty()) {
+            return found;
+        }
+        final String needle = fragment.toLowerCase();
+        for (String named : byNamed.keySet()) {
+            String simple = simpleName(named);
+            if (simple.toLowerCase().contains(needle) || named.toLowerCase().contains(needle)) {
+                found.add(named);
+            }
+        }
+        Collections.sort(found, new java.util.Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                boolean simpleA = simpleName(a).toLowerCase().contains(needle);
+                boolean simpleB = simpleName(b).toLowerCase().contains(needle);
+                if (simpleA != simpleB) {
+                    return simpleA ? -1 : 1;
+                }
+                int lengthA = simpleName(a).length();
+                int lengthB = simpleName(b).length();
+                return lengthA != lengthB ? lengthA - lengthB : a.compareTo(b);
+            }
+        });
+        return found.size() > limit ? new ArrayList<String>(found.subList(0, limit)) : found;
+    }
+
+    private static String simpleName(String className) {
+        int dot = className.lastIndexOf('.');
+        String simple = dot < 0 ? className : className.substring(dot + 1);
+        int dollar = simple.lastIndexOf('$');
+        return dollar < 0 ? simple : simple.substring(dollar + 1);
+    }
+
     /** Converts an official type name (e.g. "net.minecraft.world.entity.Entity[]") into a runtime type name. */
     public String runtimeType(String named) {
         if (identity) {

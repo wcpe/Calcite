@@ -6,6 +6,7 @@ import { resolvePaths } from '../paths.js';
 import { VERSION } from '../version.js';
 import { registerAccountTools } from './accounts.js';
 import { registerActTools } from './act.js';
+import { registerArthasTools } from '../arthas/mcp.js';
 import { registerExtensionTools } from './extensions.js';
 import { registerItemTools } from './items.js';
 import { registerLifecycleTools } from './lifecycle.js';
@@ -43,6 +44,7 @@ export function createMcpServer(opts: McpOptions = {}): { server: McpServer; man
   registerActTools(ctx);
   registerItemTools(ctx);
   registerExtensionTools(ctx);
+  registerArthasTools(ctx);
   registerAccountTools(ctx);
   return { server, manager };
 }

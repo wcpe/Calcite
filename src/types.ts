@@ -121,6 +121,14 @@ export interface ClientOptions {
   gpu?: GpuMode;
   /** Explicit java executable for the game. */
   javaPath?: string;
+  /**
+   * Load Arthas into the game's JVM so its classes, threads, heap and method calls can be inspected. The runtime
+   * (~17 MB) is downloaded on first use and needs a restart to take effect, so it is off by default.
+   *
+   * <p>Diagnostics run in-process with every Arthas port disabled: reach them with the arthas_* MCP tools, never
+   * over the network.</p>
+   */
+  arthas?: boolean;
   /** Download a Temurin runtime when the required Java is missing (default true). */
   allowJavaDownload?: boolean;
   /** Max heap, e.g. "2G" (default "2G"). */
@@ -474,6 +482,86 @@ export interface GameState {
   player?: PlayerState;
 }
 
+/** Method-level Arthas observations; each keeps running until it matches {@code maxMatches} times. */
+export type ArthasObservation = 'watch' | 'trace' | 'stack' | 'monitor' | 'tt';
+
+/** States an Arthas task moves through; the last four are terminal. */
+export type ArthasTaskState = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT';
+
+/** One structured result Arthas produced, e.g. {@code thread}, {@code sysprop} or {@code watch}. */
+export interface ArthasResult {
+  type: string;
+  [field: string]: unknown;
+}
+
+/** An Arthas command running (or finished) in the game's JVM. */
+export interface ArthasTask {
+  taskId: string;
+  state: ArthasTaskState;
+  /** Why it failed, timed out or was cancelled. */
+  message?: string;
+  command?: string;
+  seconds?: number;
+  /** The structured results, once the task finished. */
+  result?: {
+    results: ArthasResult[];
+    /** The same output rendered as text; empty when Arthas drew nothing. */
+    output: string;
+    /** The output hit the size limit and was cut. */
+    truncated: boolean;
+    command: string;
+    state: string;
+  };
+}
+
+/** A slice of a task's rendered output. */
+export interface ArthasOutput extends ArthasTask {
+  /** Character offset this slice starts at. */
+  offset?: number;
+  content?: string;
+  /** Offset to pass next to continue reading. */
+  nextOffset?: number;
+  truncated?: boolean;
+}
+
+/** An official name resolved to the name the running game actually uses. */
+export interface ArthasMapped {
+  /** The name table was available and the class was found. */
+  resolved: boolean;
+  /** The client runs with obfuscated names (false on versions such as 26.x that ship with official names). */
+  obfuscated?: boolean;
+  /** Official class name, when resolved. */
+  className?: string;
+  /** Name to pass to Arthas, when resolved. */
+  runtimeClass?: string;
+  /** Official method name that was asked about. */
+  methodName?: string;
+  /**
+   * Runtime method names. Arthas matches on the name alone, so any overload works; empty when the class has no
+   * method of that name.
+   */
+  runtimeMethods?: (string | { runtimeName: string; params: string[] })[];
+  /** Classes whose name contains the query, when the class did not resolve. */
+  matches?: string[];
+  /** What to do next, especially when nothing resolved. */
+  message?: string;
+}
+
+/** Whether Arthas is available in the probe and its transports are off. */
+export interface ArthasStatus {
+  /** The runtime is present in CALCITE_HOME. */
+  installed: boolean;
+  running: boolean;
+  version: string | null;
+  dir: string | null;
+  /** Always -1: diagnostics are in-process only. */
+  telnetPort: number;
+  httpPort: number;
+  /** Always false: Arthas' own MCP server is disabled. */
+  mcp: boolean;
+  activeTasks: ArthasTask[];
+}
+
 export interface EntityInfo {
   id: number;
   uuid: string;
@@ -721,6 +809,8 @@ export interface ClientStatus {
   mods?: string[];
   /** Extension jars passed to the probe. */
   extensions?: string[];
+  /** Arthas diagnostics are loaded into the game's JVM. */
+  arthas?: boolean;
   phase: Phase;
   render: RenderMode;
   headless: boolean;

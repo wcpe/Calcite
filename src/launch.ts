@@ -20,6 +20,8 @@ export interface ProbeSettings {
   headlessIdle?: boolean;
   /** GLFW window mode: "visible" (non-focus-stealing macOS window), "background" (hidden window), or "default". */
   windowMode?: 'default' | 'visible' | 'background';
+  /** Directory of the downloaded Arthas runtime; omitted when diagnostics are off. */
+  arthas?: string;
 }
 
 /** The probe's settings file: the agent argument only names it, since its paths may contain spaces. */
@@ -34,6 +36,7 @@ export function probeConfig(s: ProbeSettings): string {
     `render=${s.render === 'always' ? 'on' : 'off'}`,
     ...(s.headless && s.render === 'off' && s.headlessIdle ? ['headlessIdle=true'] : []),
     ...(s.windowMode && s.windowMode !== 'default' ? [`windowMode=${s.windowMode}`] : []),
+    ...(s.arthas ? [`arthas=${propValue(s.arthas)}`] : []),
     'exitOnDisconnect=true',
     '',
   ].join('\n');

@@ -1,5 +1,21 @@
 # 更新日志
 
+## 未发布
+
+### 新增
+
+- Arthas 诊断：`arthas: true` 选项（MCP `launch_client` 的 `arthas`）把 Arthas 装进游戏所在的 JVM，可用 `arthas_execute` 跑任意 Arthas 命令，并有 `arthas_watch`/`_trace`/`_stack`/`_monitor`/`_tt` 观测方法调用、`arthas_ognl` 求值、`arthas_jad` 反编译、`arthas_search_class`/`_search_method` 查类与方法、`arthas_thread`/`_memory` 看线程与内存，共 18 个 MCP 工具。
+  - 完全进程内运行：不 spawn 子进程、不 attach、不监听任何端口（telnet、HTTP 与 Arthas 自带的 MCP 服务全部关闭），因此多个客户端互不冲突，也不需要完整 JDK 的 `jdk.attach`。
+  - 运行包（约 17 MB）按需从 Maven Central 下载，校验官方 SHA-256 后缓存到 `CALCITE_HOME/arthas/<版本>`；probe jar 仍约 170 KB。
+  - 命令异步执行（返回 `taskId`，可轮询、分片读输出、取消），`watch`/`trace` 未命中时不会永久挂起。
+  - 改写字节码的命令（`redefine`、`retransform`、`reset`）必须显式传 `confirm: true`。
+- `Client` 新增 `arthasStatus()`/`arthasExec()`/`arthasOgnl()`/`arthasObserve()`/`arthasTask()`/`arthasOutput()`/`arthasCancel()`/`arthasTasks()`/`arthasStart()`/`arthasStop()`。
+- 扩展 API 新增 `Calcite.instrumentation()`，扩展可以直接拿到 JVM 的 `Instrumentation`，无需自 attach（JDK 9+ 禁止）。
+
+### 修复
+
+- probe 的清单补上 `Can-Retransform-Classes` 与 `Can-Redefine-Classes`。缺失时 JVM 会拒绝可重转换的 `ClassFileTransformer`，任何依赖 re-transform 的字节码工具都无法工作。
+
 ## 0.7.0
 
 ### 说明

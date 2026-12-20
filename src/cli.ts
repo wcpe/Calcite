@@ -39,6 +39,7 @@ interface LaunchOptions {
   loader?: string;
   mod: string[];
   ext: string[];
+  arthas?: boolean;
   world?: string;
   gameMode: 'survival' | 'creative' | 'hardcore';
   seed?: string;
@@ -166,6 +167,7 @@ program
   .option('-l, --loader <loader>', 'mod loader: fabric, forge or neoforge, optionally @version (e.g. fabric@0.19.5)')
   .option('--mod <spec>', 'mod jar, folder, URL or modrinth:<project>[@version] (repeatable; needs --loader)', collect, [])
   .option('--ext <jar>', 'probe extension jar or URL (repeatable)', collect, [])
+  .option('--arthas', 'load Arthas into the game JVM for the arthas_* diagnostics')
   .option('-w, --world <name>', 'play singleplayer in this world (created when missing) instead of joining a server')
   .addOption(new Option('--game-mode <mode>', 'game mode of a new world').choices(['survival', 'creative', 'hardcore']).default('survival'))
   .option('--seed <seed>', 'seed of a new world')
@@ -204,6 +206,7 @@ program
       loader: o.loader,
       mods: o.mod,
       extensions: o.ext,
+      arthas: o.arthas,
       server,
       world: o.world ? { name: o.world, gameMode: o.gameMode, seed: o.seed } : undefined,
       account,
@@ -413,12 +416,13 @@ program
   .option('--gpu <mode>', 'default Linux GPU rendering mode (auto, off, or device)')
   .option('--memory <size>', 'default max heap')
   .option('--ext <jar>', 'probe extension jar or URL loaded into every client (repeatable)', collect, [])
-  .action(async (o: { render?: RenderMode; background?: boolean; gpu?: GpuMode; memory?: string; ext: string[] }) => {
+  .option('--arthas', 'load Arthas into the game JVM for the arthas_* diagnostics tools')
+  .action(async (o: { render?: RenderMode; background?: boolean; gpu?: GpuMode; memory?: string; ext: string[]; arthas?: boolean }) => {
     // Load the SDK and tool schemas only for the MCP server.
     const { runMcpStdio } = await import('./mcp/index.js');
     // stdout belongs to the protocol; logs go to stderr
     await runMcpStdio({
-      defaults: { render: o.render, background: o.background, gpu: o.gpu, memory: o.memory, extensions: o.ext.length ? o.ext : undefined },
+      defaults: { render: o.render, background: o.background, gpu: o.gpu, memory: o.memory, extensions: o.ext.length ? o.ext : undefined, arthas: o.arthas },
     });
   });
 

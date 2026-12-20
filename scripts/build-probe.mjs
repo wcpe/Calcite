@@ -53,7 +53,11 @@ function main() {
       'Manifest-Version: 1.0',
       'Premain-Class: calcite.probe.Probe',
       'Agent-Class: calcite.probe.Probe',
+      // Arthas installs a retransformable transformer; without these two the JVM answers
+      // "adding retransformable transformers is not supported in this environment" and its classes,
+      // watch and trace commands cannot work at all.
       'Can-Retransform-Classes: true',
+      'Can-Redefine-Classes: true',
       'Implementation-Title: calcite-probe',
       '',
     ].join('\n'),

@@ -408,8 +408,67 @@ const COMMANDS: Record<string, ReplCommand> = {
       return c.call(name, json ? (JSON.parse(json) as Record<string, unknown>) : {});
     },
   },
+  arthas: {
+    args: '<command> | status | tasks | mapped <class> [method] | output <id> [offset] | cancel <id>',
+    help: 'run an Arthas command in the game JVM (needs --arthas)',
+    run: (c, args, rest) => {
+      const verb = args[0];
+      if (!verb) throw usage('arthas');
+      if (verb === 'status') return c.arthasStatus();
+      if (verb === 'tasks') return c.arthasTasks();
+      if (verb === 'mapped') {
+        // the rest of the line is the query, so a class name with no method works the same as with one
+        const query = rest.replace(/^mapped\s+/, '');
+        const [className, methodName] = query.split(/\s+/);
+        if (!className) throw usage('arthas');
+        return formatMapped(c, className, methodName);
+      }
+      if (verb === 'output') {
+        const id = args[1];
+        if (!id) throw usage('arthas');
+        return c.arthasOutput(id, { offset: optionalNumber(args[2]) });
+      }
+      if (verb === 'cancel') {
+        const id = args[1];
+        if (!id) throw usage('arthas');
+        return c.arthasCancel(id);
+      }
+      // everything else goes to Arthas verbatim, so quoting survives
+      return c.arthasExec(rest, { waitMs: 60_000 });
+    },
+  },
   help: { help: 'this list', run: () => help() },
 };
+
+/** Joins console lines; defined once so an escaped newline cannot break the literal. */
+const NL = String.fromCharCode(10);
+
+/** Prints a mapping lookup as a few lines instead of a page of JSON. */
+async function formatMapped(client: Client, className: string, methodName?: string): Promise<string> {
+  const mapped = await client.arthasMapped(className, { methodName });
+  const lines: string[] = [];
+  if (!mapped.resolved) {
+    lines.push(mapped.message ?? `No mapping for ${className}`);
+    if (mapped.matches?.length) {
+      lines.push('matches:');
+      for (const match of mapped.matches) lines.push(`  ${match}`);
+    }
+    return lines.join(NL);
+  }
+  lines.push(`${mapped.className} -> ${mapped.runtimeClass}`);
+  if (methodName && mapped.runtimeMethods?.length) {
+    for (const method of mapped.runtimeMethods) {
+      lines.push(
+        typeof method === 'string'
+          ? `  ${methodName} -> ${method}`
+          : `  ${methodName} -> ${method.runtimeName}(${method.params.join(', ')})`,
+      );
+    }
+  } else if (mapped.message) {
+    lines.push(mapped.message);
+  }
+  return lines.join(NL);
+}
 
 function lookup(name: string): ReplCommand | undefined {
   return Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
@@ -444,6 +503,9 @@ export async function execute(client: Client, line: string): Promise<string | un
 export async function runRepl(client: Client): Promise<void> {
   process.stderr.write(`Ready. ${help()}\n`);
   const rl = createInterface({ input: process.stdin });
+  // A closed or reset stdin (the terminal went away, the pipe broke) ends the loop; without this listener Node
+  // rethrows it as an unhandled 'error' event and the exit looks like a crash.
+  rl.on('error', () => undefined);
   for await (const raw of rl) {
     const line = raw.trim();
     if (line === ':quit' || line === ':q') break;

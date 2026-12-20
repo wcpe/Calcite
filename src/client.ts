@@ -1,11 +1,16 @@
 import { readFile, rm } from 'node:fs/promises';
 import { ClientCore, sleep } from './client-core.js';
-import { ProbeError } from './probe-server.js';
+import { ProbeError, type ProbeServer } from './probe-server.js';
 import { VideoRecorder, type ProbeRecordStartResult, type ProbeRecordStopResult } from './recorder.js';
 import { executeStoryboard } from './storyboard.js';
 import { WindowInput } from './window-input.js';
 import {
   CalciteError,
+  type ArthasMapped,
+  type ArthasObservation,
+  type ArthasOutput,
+  type ArthasStatus,
+  type ArthasTask,
   type AttackResult,
   type BlockFace,
   type BlockInfo,
@@ -550,6 +555,108 @@ export class Client extends ClientCore {
   /** Calls an extension command, e.g. {@code call('hud.bossbars')}. */
   async call<T = unknown>(name: string, args: Record<string, unknown> = {}, opts: { timeoutMs?: number } = {}): Promise<T> {
     return this.requireProbe().request<T>('ext.call', { name, args }, opts.timeoutMs ?? 30_000);
+  }
+
+  // ------------------------------------------------------------------ arthas
+
+  private requireArthas(): ProbeServer {
+    const probe = this.requireProbe();
+    if (!this.arthasDir) {
+      throw new CalciteError(
+        'arthas_disabled',
+        `Client "${this.options.name}" was started without arthas; launch it again with arthas: true`,
+      );
+    }
+    return probe;
+  }
+
+  /** Whether Arthas is installed in the probe and started. */
+  async arthasStatus(): Promise<ArthasStatus> {
+    return this.requireArthas().request<ArthasStatus>('arthas.status', {}, 20_000);
+  }
+
+  /**
+   * Runs one Arthas command ({@code thread}, {@code sc}, {@code jad}, {@code sysprop}, ...) in the game's JVM.
+   *
+   * <p>Returns as soon as Arthas has accepted it; poll {@link arthasTask} or pass {@code waitMs} to block. Long
+   * observations belong in the background: {@code watch}/{@code trace} keep running until they match.</p>
+   */
+  async arthasExec(command: string, opts: { timeoutMs?: number; waitMs?: number } = {}): Promise<ArthasTask> {
+    if (!command.trim()) throw new CalciteError('bad_request', 'Give an Arthas command');
+    const timeoutMs = opts.timeoutMs ?? 30_000;
+    return this.requireArthas().request<ArthasTask>(
+      'arthas.exec',
+      { command: command.trim(), timeoutMs, waitMs: opts.waitMs ?? 0 },
+      (opts.waitMs ?? 0) + 20_000,
+    );
+  }
+
+  /** Evaluates an OGNL expression against the game's JVM. */
+  async arthasOgnl(expression: string, opts: { timeoutMs?: number; waitMs?: number } = {}): Promise<ArthasTask> {
+    if (!expression.trim()) throw new CalciteError('bad_request', 'Give an OGNL expression');
+    const timeoutMs = opts.timeoutMs ?? 30_000;
+    return this.requireArthas().request<ArthasTask>(
+      'arthas.ognl',
+      { expression: expression.trim(), timeoutMs, waitMs: opts.waitMs ?? 0 },
+      (opts.waitMs ?? 0) + 20_000,
+    );
+  }
+
+  /** Runs {@code watch}, {@code trace}, {@code stack}, {@code monitor} or {@code tt} against one method. */
+  async arthasObserve(
+    kind: ArthasObservation,
+    target: { className: string; methodName?: string; expression?: string; maxMatches?: number; expandLevel?: number },
+    opts: { timeoutMs?: number; waitMs?: number } = {},
+  ): Promise<ArthasTask> {
+    if (!target.className.trim()) throw new CalciteError('bad_request', 'Give a className');
+    const timeoutMs = opts.timeoutMs ?? 30_000;
+    return this.requireArthas().request<ArthasTask>(
+      `arthas.${kind}`,
+      { ...target, timeoutMs, waitMs: opts.waitMs ?? 0 },
+      (opts.waitMs ?? 0) + 20_000,
+    );
+  }
+
+  /** One task's state; {@code waitMs} blocks until it ends or the wait expires. */
+  async arthasTask(taskId: string, opts: { waitMs?: number } = {}): Promise<ArthasTask> {
+    return this.requireArthas().request<ArthasTask>('arthas.task', { taskId, waitMs: opts.waitMs ?? 0 }, (opts.waitMs ?? 0) + 20_000);
+  }
+
+  /** A slice of a task's rendered output, starting at {@code offset} characters. */
+  async arthasOutput(taskId: string, opts: { offset?: number } = {}): Promise<ArthasOutput> {
+    return this.requireArthas().request<ArthasOutput>('arthas.output', { taskId, offset: opts.offset ?? 0 }, 20_000);
+  }
+
+  async arthasCancel(taskId: string): Promise<ArthasTask> {
+    return this.requireArthas().request<ArthasTask>('arthas.cancel', { taskId }, 20_000);
+  }
+
+  async arthasTasks(): Promise<ArthasTask[]> {
+    return this.requireArthas().request<ArthasTask[]>('arthas.tasks', {}, 20_000);
+  }
+
+  async arthasStart(): Promise<ArthasStatus> {
+    return this.requireArthas().request<ArthasStatus>('arthas.start', {}, 60_000);
+  }
+
+  /** Stops Arthas, cancelling its tasks and undoing every class enhancement. */
+  async arthasStop(): Promise<ArthasStatus> {
+    return this.requireArthas().request<ArthasStatus>('arthas.stop', {}, 30_000);
+  }
+
+  /**
+   * Translates an official class (and optionally method) name into the name the running game uses.
+   *
+   * <p>The vanilla client is obfuscated: {@code net.minecraft.client.Minecraft} is {@code gfj} at runtime, and
+   * every Arthas command needs the runtime name. Without a method name this resolves the class; a name that does
+   * not resolve comes back with the closest matches, so a half-remembered name still leads somewhere.</p>
+   */
+  async arthasMapped(className: string, opts: { methodName?: string; limit?: number } = {}): Promise<ArthasMapped> {
+    return this.requireArthas().request<ArthasMapped>(
+      'arthas.mapped',
+      { className, methodName: opts.methodName ?? '', limit: opts.limit ?? 20 },
+      20_000,
+    );
   }
 
   /**

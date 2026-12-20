@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { prepareAccount, syncAccount } from './accounts.js';
+import { ensureArthas } from './arthas/install.js';
 import { applyDisplayEnv, which } from './display.js';
 import { Feed } from './feed.js';
 import { GameRun } from './game-run.js';
@@ -73,6 +74,8 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
   protected readonly chats = new Feed<ChatLine>(MAX_CHAT);
   protected readonly events = new Feed<GameEvent>(MAX_EVENTS);
   private extensionJars: string[] = [];
+  /** Runtime directory passed to the probe when Arthas diagnostics are enabled. */
+  protected arthasDir: string | undefined;
   protected seq = 0;
   private current: GameRun | null = null;
   private releaseInstance: (() => Promise<void>) | null = null;
@@ -213,6 +216,17 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
     for (const m of this.mods) this.note(`mod ${m.name} (${m.source})`);
     this.extensionJars = await resolveExtensions(this.paths, this.options.extensions ?? []);
     for (const jar of this.extensionJars) this.note(`extension ${jar}`);
+    // the Arthas runtime is downloaded on demand; a failure here must not stop the client from starting
+    this.arthasDir = undefined;
+    if (this.options.arthas) {
+      try {
+        const runtime = await ensureArthas(this.paths, { allowDownload: this.options.allowJavaDownload });
+        this.arthasDir = runtime.dir;
+        this.note(`arthas ${runtime.version} (${runtime.dir})`);
+      } catch (err) {
+        this.note(`arthas disabled: ${(err as Error).message}`);
+      }
+    }
   }
 
   private resolveHeadless(): boolean {
@@ -280,6 +294,7 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
         render: this.render,
         headlessIdle: this.options.headlessIdle,
         windowMode,
+        ...(this.arthasDir ? { arthas: this.arthasDir } : {}),
       },
       display: this.headlessValue ? undefined : { forceVirtual, gpu: effectiveGpu },
     });
@@ -734,6 +749,7 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
       loader: this.game?.loader ? `${this.game.loader.kind}@${this.game.loader.build}` : this.options.loader,
       mods: this.mods.length ? this.mods.map((m) => m.name) : undefined,
       extensions: this.extensionJars.length ? this.extensionJars : undefined,
+      arthas: this.arthasDir ? true : undefined,
       phase: this.phaseValue,
       render: this.render,
       headless: this.headlessValue,
