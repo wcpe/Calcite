@@ -32,6 +32,12 @@ export function registerLifecycleTools({ server, manager, paths, defaults }: Too
           .array(z.string())
           .optional()
           .describe('Probe extension jars (local paths or http(s) URLs) that add commands and events; see list_extensions'),
+        arthas: z
+          .boolean()
+          .optional()
+          .describe(
+            'Load Arthas into the game JVM for the arthas_* diagnostics tools (threads, heap, classes, watch/trace). The ~17 MB runtime is downloaded on first use; needs a restart to change',
+          ),
         server: z.string().optional().describe('host[:port] to join'),
         world: z
           .object({
@@ -90,6 +96,7 @@ export function registerLifecycleTools({ server, manager, paths, defaults }: Too
         loader: a.loader,
         mods: a.mods,
         extensions: a.extensions ?? defaults.extensions,
+        arthas: a.arthas ?? defaults.arthas,
         server: a.server,
         world: a.world,
         account,

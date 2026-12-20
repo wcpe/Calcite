@@ -1,5 +1,6 @@
 package calcite.probe.api;
 
+import java.lang.instrument.Instrumentation;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -10,6 +11,12 @@ public interface Calcite {
 
     /** Reflection by Mojang's official names (classes, fields, methods), resolved for the running game. */
     Ref ref();
+
+    /**
+     * The JVM's {@link Instrumentation}, as handed to the probe's {@code premain}/{@code agentmain}. Lets an extension
+     * inspect loaded classes and retransform them without attaching to its own process (JDK 9+ forbids self-attach).
+     */
+    Instrumentation instrumentation();
 
     /** The {@code net.minecraft.client.Minecraft} instance. */
     Object minecraft();

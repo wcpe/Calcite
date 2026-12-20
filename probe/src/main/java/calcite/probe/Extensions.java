@@ -206,6 +206,11 @@ public final class Extensions {
         }
 
         @Override
+        public java.lang.instrument.Instrumentation instrumentation() {
+            return base.instrumentation();
+        }
+
+        @Override
         public Object minecraft() {
             return base.minecraft();
         }

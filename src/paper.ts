@@ -202,6 +202,7 @@ export async function startPaperServer(opts: PaperServerOptions): Promise<PaperS
   const tail: string[] = [];
   for (const stream of [proc.stdout, proc.stderr]) {
     const rl = createInterface({ input: stream });
+    // a killed server resets the pipe; an unhandled 'error' event here would take the host process down
     rl.on('error', () => undefined);
     rl.on('line', (line) => {
       tail.push(line);

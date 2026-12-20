@@ -26,6 +26,7 @@ import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 
 import calcite.probe.api.Calcite;
+import calcite.probe.arthas.ArthasConsole;
 import calcite.probe.api.CalciteException;
 import calcite.probe.api.ClockHook;
 import calcite.probe.api.FrameHook;
@@ -61,6 +62,8 @@ public final class Probe {
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(daemon("calcite-probe-timer"));
     private final Ops ops = new Ops();
     private final Extensions extensions = new Extensions(this::sendEvent);
+    /** Null unless the {@code arthas} argument names a runtime directory. */
+    private final ArthasConsole arthas;
     private volatile Game game;
     private volatile Render render;
     private volatile Status status;
@@ -85,6 +88,20 @@ public final class Probe {
             return list;
         });
         ops.add("ext.call", a -> extensions.call(a.str("name"), new HashMap<String, Object>(a.map("args"))));
+        String arthasDir = args.get("arthas");
+        if (arthasDir != null && !arthasDir.trim().isEmpty()) {
+            // the name table is only loaded once the game class appears, so the console is handed a supplier
+            arthas = new ArthasConsole(new File(arthasDir.trim()), instrumentation, new java.util.function.Supplier<Mappings>() {
+                @Override
+                public Mappings get() {
+                    return mappings;
+                }
+            });
+            // registered before the game is up: a client that never reaches a world can still be inspected
+            arthas.register(ops);
+        } else {
+            arthas = null;
+        }
     }
 
     public static void premain(String agentArgs, Instrumentation inst) {
@@ -450,6 +467,11 @@ public final class Probe {
             }
         }
         info.put("extensions", extensions.loaded());
+        if (arthas != null) {
+            Map<String, Object> diagnostics = new LinkedHashMap<String, Object>();
+            diagnostics.put("installed", Boolean.valueOf(arthas.installed()));
+            info.put("arthas", diagnostics);
+        }
         return info;
     }
 
@@ -466,6 +488,11 @@ public final class Probe {
         @Override
         public Ref ref() {
             return ref;
+        }
+
+        @Override
+        public Instrumentation instrumentation() {
+            return instrumentation;
         }
 
         @Override

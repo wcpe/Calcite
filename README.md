@@ -307,6 +307,14 @@ claude mcp add calcite -- calcite mcp
 | `drop_item` | 丢弃手中物品 |
 | `list_extensions` | 列出扩展与模组注册的命令（名称、说明、参数 schema）及已加载的扩展 jar |
 | `call_extension` | 调用扩展命令 |
+| `arthas_status` | 查询 Arthas 诊断是否可用、版本与仍在运行的命令 |
+| `arthas_execute` | 在游戏 JVM 中执行任意 Arthas 命令（`thread`、`jvm`、`memory`、`sc`、`jad`、`sysprop`、`getstatic` 等） |
+| `arthas_watch` / `arthas_trace` / `arthas_stack` / `arthas_monitor` / `arthas_tt` | 观测方法调用：入参、返回值、调用路径、耗时 |
+| `arthas_ognl` | 在游戏 JVM 中求值 OGNL 表达式 |
+| `arthas_jad` / `arthas_search_class` / `arthas_search_method` | 反编译类 / 按名称查类 / 查类的方法 |
+| `arthas_thread` / `arthas_memory` | 线程列表与堆栈 / 堆与方法区内存 |
+| `arthas_task_output` / `arthas_tasks` / `arthas_task_cancel` | 追踪 Arthas 命令的输出、列表与取消 |
+| `arthas_reset` / `arthas_stop` | 撤销全部字节码增强 / 停止诊断运行时 |
 | `get_events` | 获取游戏事件与扩展事件（可按序号、名称正则过滤） |
 | `install_version` | 预下载指定版本，可同时安装模组加载器 |
 | `list_versions` | 列出可用版本 |
@@ -360,6 +368,7 @@ await bot.stop();
 | `loader` | 模组加载器：`fabric`、`forge`、`neoforge`，可加 `@<版本>` |
 | `mods` | 模组列表：本地 jar 或目录、http(s) URL、`modrinth:<项目>[@<版本>]` |
 | `extensions` | 探针扩展 jar：本地路径或 http(s) URL |
+| `arthas` | `true` 时把 Arthas 装进游戏 JVM，供 `arthas_*` 诊断工具使用；运行包约 17 MB，首次使用时下载到 `CALCITE_HOME/arthas` |
 | `memory` | 最大堆内存，默认 `2G` |
 | `javaPath` / `allowJavaDownload` | 指定 Java 路径 / 是否允许自动下载 |
 | `jvmArgs` / `gameArgs` | 额外的 JVM 参数 / 游戏参数 |
@@ -699,6 +708,31 @@ static void registerCalcite() {
 ```
 
 模组命令在 `list_extensions` 中的 `source` 为 `mod`，命令名不会自动加前缀，建议使用 `<模组 ID>.<命令>`。
+
+## Arthas 诊断
+
+`arthas: true`（MCP `launch_client` 的 `arthas`）把 [Arthas](https://arthas.aliyun.com/) 装进游戏所在的 JVM，用来查看客户端的内部状态：线程、内存、已加载的类，以及某个方法被调用时的入参与返回值。
+
+```js
+const bot = new Client({ version: '1.21.11', server: 'localhost', arthas: true });
+await bot.start();
+
+await bot.arthasExec('thread -n 3');                                    // 最忙的三个线程及堆栈
+await bot.arthasExec('sc -d *Minecraft');                               // 找类，看它从哪个 jar 加载
+await bot.arthasExec('jad net.minecraft.client.Minecraft');             // 反编译
+await bot.arthasObserve('watch', {
+  className: 'net.minecraft.client.Minecraft',
+  methodName: 'tick',
+  expression: '{params, returnObj}',
+  maxMatches: 3,
+});
+```
+
+诊断在进程内完成：不启动子进程、不 attach、不监听任何端口（telnet、HTTP 与 Arthas 自带的 MCP 都关闭），所以多个客户端互不冲突，也不需要完整 JDK 的 `jdk.attach`。运行包约 17 MB，首次使用时从 Maven Central 下载并校验官方 SHA-256 后缓存到 `CALCITE_HOME/arthas/<版本>`，因此 probe jar 仍只有约 170 KB。
+
+命令异步执行：`arthasExec` 立刻返回 `taskId`（传 `waitMs` 可阻塞等待），长命令用 `arthasTask` 跟进、`arthasOutput` 分片读取、`arthasTaskCancel` 取消。`watch`/`trace` 这类命令会自动带上 `-n`，方法始终没被调用时也不会永久挂起。
+
+改写字节码的命令（`redefine`、`retransform` 与 `arthas_reset`）必须显式传 `confirm: true`；观测结束后可用 `arthas_reset` 撤销全部增强，用 `arthasStop()` 释放运行时。
 
 ## 版本兼容性
 
