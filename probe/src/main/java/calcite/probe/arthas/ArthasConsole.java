@@ -215,7 +215,7 @@ public final class ArthasConsole implements Ops.Module {
         if (!installed()) {
             throw new ProbeException("not_ready",
                     "The Arthas runtime is not installed in " + (dir == null ? "?" : dir.getAbsolutePath())
-                            + "; enable it with the arthas option or run \"calcite arthas install\"");
+                            + "; enable it with the arthas option or launch with --arthas to install it");
         }
         if (instrumentation == null) {
             throw new ProbeException("not_ready", "The probe has no Instrumentation; restart the client");

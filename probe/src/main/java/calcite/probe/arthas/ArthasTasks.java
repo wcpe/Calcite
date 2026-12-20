@@ -37,8 +37,8 @@ public final class ArthasTasks {
     private static final int MAX_OUTPUT_CHARS = 1 << 20;
 
     private final ArthasRuntime runtime;
-    private final ExecutorService workers = Executors.newFixedThreadPool(2, daemon("calcite-arthas"));
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(daemon("calcite-arthas-timer"));
+    private ExecutorService workers;
+    private ScheduledExecutorService timer;
     private final Map<String, Task> tasks = new LinkedHashMap<String, Task>();
     private final AtomicLong sequence = new AtomicLong();
 
@@ -47,7 +47,8 @@ public final class ArthasTasks {
     }
 
     /** Submits {@code command}; returns its task id at once. */
-    public String submit(final String command, final long timeoutMs) {
+    public synchronized String submit(final String command, final long timeoutMs) {
+        ensurePools();
         final String id = "arthas-" + sequence.incrementAndGet();
         final long limit = timeoutMs <= 0 ? 30_000 : timeoutMs;
         final Task task = new Task(id, command, limit);
@@ -128,14 +129,29 @@ public final class ArthasTasks {
     }
 
     /** Stops the pools; running tasks are interrupted so no Arthas code outlives the runtime. */
-    public void shutdown() {
-        timer.shutdownNow();
-        workers.shutdownNow();
+    public synchronized void shutdown() {
+        if (timer != null) {
+            timer.shutdownNow();
+            timer = null;
+        }
+        if (workers != null) {
+            workers.shutdownNow();
+            workers = null;
+        }
         synchronized (tasks) {
             for (Task task : tasks.values()) {
                 task.cancel();
             }
             tasks.clear();
+        }
+    }
+
+    private void ensurePools() {
+        if (workers == null || workers.isShutdown()) {
+            workers = Executors.newFixedThreadPool(2, daemon("calcite-arthas"));
+        }
+        if (timer == null || timer.isShutdown()) {
+            timer = Executors.newSingleThreadScheduledExecutor(daemon("calcite-arthas-timer"));
         }
     }
 

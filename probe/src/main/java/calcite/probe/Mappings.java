@@ -193,7 +193,11 @@ public final class Mappings {
 
     /** Mapping entry for an official class name, or null. */
     public ClassEntry byNamed(String named) {
-        return byNamed.get(named);
+        ClassEntry entry = byNamed.get(named);
+        if (entry != null && entry.pending != null) {
+            entry.resolveMembers();
+        }
+        return entry;
     }
 
     /**
