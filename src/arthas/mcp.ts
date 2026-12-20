@@ -1,9 +1,13 @@
 import { z } from 'zod';
+import type { Client } from '../client.js';
 import { CalciteError } from '../types.js';
 import { clientName, timeoutSeconds, tool, type ToolContext } from '../mcp/shared.js';
 
 /** Class and method patterns Arthas accepts ("*" wildcards, e.g. "*Minecraft" or "get*"). */
-const className = z.string().min(1).describe('Class name or pattern, e.g. "net.minecraft.client.Minecraft" or "*Minecraft"');
+const className = z
+  .string()
+  .min(1)
+  .describe('Runtime class or pattern, or an exact official class name. Exact official names are translated automatically');
 const methodName = z.string().optional().describe('Method name or pattern, e.g. "tick" or "get*"; omit for every method');
 const expression = z.string().optional().describe('OGNL expression, e.g. "{params, returnObj, throwExp}"');
 const maxMatches = z.number().int().positive().max(100).default(1).describe('Stop after this many matches');
@@ -113,7 +117,7 @@ Returns a taskId at once; pass waitMs to block for the result, or follow it with
     {
       title: 'Watch a method',
       description:
-        'Observes calls to a method: arguments, return value and thrown exception. The most direct way to see what the game passes around, e.g. className "net.minecraft.client.Minecraft", methodName "tick", expression "{params, returnObj}".',
+        'Observes calls to a method: arguments, return value and thrown exception. Exact official class names are translated automatically, e.g. className "net.minecraft.client.Minecraft", methodName "tick", expression "{params, returnObj}".',
       inputSchema: {
         client: clientName,
         className,
@@ -232,8 +236,11 @@ Returns a taskId at once; pass waitMs to block for the result, or follow it with
         waitMs: z.number().int().min(0).max(300_000).default(20_000),
       },
     },
-    async ({ client, className: name, timeoutSeconds: seconds, waitMs }) =>
-      manager.resolve(client).arthasExec(`jad ${name}`, { timeoutMs: seconds * 1000, waitMs }),
+    async ({ client, className: name, timeoutSeconds: seconds, waitMs }) => {
+      const instance = manager.resolve(client);
+      const mapped = await mapTarget(instance, { className: name });
+      return instance.arthasExec(`jad ${mapped.className}`, { timeoutMs: seconds * 1000, waitMs });
+    },
   );
 
   tool(
@@ -251,8 +258,11 @@ Returns a taskId at once; pass waitMs to block for the result, or follow it with
         waitMs: z.number().int().min(0).max(300_000).default(20_000),
       },
     },
-    async ({ client, className: name, detail, timeoutSeconds: seconds, waitMs }) =>
-      manager.resolve(client).arthasExec(`sc ${detail ? '-d ' : ''}${name}`, { timeoutMs: seconds * 1000, waitMs }),
+    async ({ client, className: name, detail, timeoutSeconds: seconds, waitMs }) => {
+      const instance = manager.resolve(client);
+      const mapped = await mapTarget(instance, { className: name });
+      return instance.arthasExec(`sc ${detail ? '-d ' : ''}${mapped.className}`, { timeoutMs: seconds * 1000, waitMs });
+    },
   );
 
   tool(
@@ -271,8 +281,10 @@ Returns a taskId at once; pass waitMs to block for the result, or follow it with
       },
     },
     async ({ client, className: name, methodName: method, detail, timeoutSeconds: seconds, waitMs }) => {
-      const command = `sm ${detail ? '-d ' : ''}${name}${method ? ` ${method}` : ''}`;
-      return manager.resolve(client).arthasExec(command, { timeoutMs: seconds * 1000, waitMs });
+      const instance = manager.resolve(client);
+      const mapped = await mapTarget(instance, { className: name, methodName: method });
+      const command = `sm ${detail ? '-d ' : ''}${mapped.className}${mapped.methodName ? ` ${mapped.methodName}` : ''}`;
+      return instance.arthasExec(command, { timeoutMs: seconds * 1000, waitMs });
     },
   );
 
@@ -365,5 +377,20 @@ async function observe(
   manager: ToolContext['manager'],
 ): Promise<unknown> {
   const { timeoutSeconds: seconds, waitMs, ...target } = args;
-  return manager.resolve(client).arthasObserve(kind, target, { timeoutMs: seconds * 1000, waitMs });
+  const instance = manager.resolve(client);
+  const mapped = await mapTarget(instance, target);
+  return instance.arthasObserve(kind, mapped, { timeoutMs: seconds * 1000, waitMs });
+}
+
+/** Converts an exact official class and method name before sending a specialized command to Arthas. */
+async function mapTarget(client: Client, target: { className: string; methodName?: string }): Promise<typeof target> {
+  if (target.className.includes('*')) return target;
+  const mapped = await client.arthasMapped(target.className, { methodName: target.methodName });
+  if (!mapped.resolved || !mapped.runtimeClass) return target;
+  let methodName = target.methodName;
+  if (methodName && !methodName.includes('*') && mapped.runtimeMethods?.length === 1) {
+    const method = mapped.runtimeMethods[0];
+    methodName = typeof method === 'string' ? method : method.runtimeName;
+  }
+  return { className: mapped.runtimeClass, ...(methodName ? { methodName } : {}) };
 }
