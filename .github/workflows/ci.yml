@@ -11,7 +11,6 @@ on:
       release_tag:
         description: 'Existing Git tag to release, for example v0.7.0'
         required: true
-        default: 'v0.7.0'
         type: string
       dist_tag:
         description: 'npm dist-tag (leave empty to auto-detect: latest or next for prereleases)'
@@ -21,14 +20,14 @@ on:
       dry_run:
         description: 'Run all checks and build tarball without publishing to npm or creating a GitHub Release'
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -37,16 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_tag || github.ref }}
-      - name: Apply Git tag version
-        if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-        run: node scripts/set-version-from-tag.mjs
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Apply Git tag version
+        if: ${{ (github.ref_type == 'tag' && !github.event.deleted) || github.event_name == 'workflow_dispatch' }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: node scripts/set-version-from-tag.mjs
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
@@ -61,12 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_tag || github.ref }}
-      - name: Apply Git tag version
-        if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-        run: node scripts/set-version-from-tag.mjs
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -75,6 +69,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      - name: Apply Git tag version
+        if: ${{ (github.ref_type == 'tag' && !github.event.deleted) || github.event_name == 'workflow_dispatch' }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: node scripts/set-version-from-tag.mjs
       - name: Cache JUnit standalone jar
         uses: actions/cache@v4
         with:
@@ -93,7 +92,7 @@ jobs:
 
   release:
     needs: [lint, test]
-    if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.ref_type == 'tag' && !github.event.deleted) || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -102,7 +101,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.release_tag || github.ref }}
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
 
       - uses: actions/setup-java@v4
         with:
@@ -115,100 +114,74 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
-      - name: Resolve version and validate tag
+      - name: Resolve release metadata from the Git tag
         id: meta
         env:
           INPUT_DIST_TAG: ${{ inputs.dist_tag }}
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          node - <<'EOF'
-          import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+        run: node scripts/set-version-from-tag.mjs --release
 
-          const tag = String(process.env.RELEASE_TAG || '').trim();
-          const match = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/.exec(tag);
-          if (!match) throw new Error(`Release tag "${tag}" must use the form vMAJOR.MINOR.PATCH`);
-          const version = match[1];
-
-          const refType = process.env.REF_TYPE;
-          const refName = process.env.REF_NAME;
-          if (refType === 'tag' && refName !== tag) {
-            throw new Error(`GitHub ref "${refName}" does not match release tag "${tag}"`);
-          }
-
-          const prerelease = version.includes('-');
-          const distTag = (process.env.INPUT_DIST_TAG || '').trim() || (prerelease ? 'next' : 'latest');
-
-          // Extract matching "## <version>" section from CHANGELOG.md if present.
-          const changelog = readFileSync('CHANGELOG.md', 'utf8');
-          const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const re = new RegExp(`^##\\s+${escaped}\\b[^\\n]*\\n([\\s\\S]*?)(?=^##\\s+|$(?![\\s\\S]))`, 'm');
-          const match = re.exec(changelog);
-          const notes = match ? match[1].trim() : '';
-          if (notes) writeFileSync('/tmp/release-notes.md', `${notes}\n`, 'utf8');
-
-          const out = process.env.GITHUB_OUTPUT;
-          appendFileSync(out, `version=${version}\n`);
-          appendFileSync(out, `tag=${tag}\n`);
-          appendFileSync(out, `prerelease=${prerelease}\n`);
-          appendFileSync(out, `dist_tag=${distTag}\n`);
-          appendFileSync(out, `has_notes=${notes.length > 0}\n`);
-          console.log(`Resolved version=${version} from tag=${tag}, dist_tag=${distTag}, prerelease=${prerelease}, has_notes=${notes.length > 0}`);
-          EOF
-
-      - name: Apply release version to package files
-        env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-        run: node scripts/set-version-from-tag.mjs
-
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
 
-      - name: Pack tarball
+      - name: Prepare release artifacts
         id: pack
-        run: |
-          tarball=$(npm pack --silent | tail -n 1)
-          echo "tarball=${tarball}" >> "$GITHUB_OUTPUT"
-          tar -tzf "${tarball}" | head -n 40
-          test -f vendor/calcite-probe.jar
-
-      - name: Publish to npm
-        if: ${{ inputs.dry_run != true }}
+        shell: bash
         env:
           VERSION: ${{ steps.meta.outputs.version }}
-          DIST_TAG: ${{ steps.meta.outputs.dist_tag }}
-          TARBALL: ${{ steps.pack.outputs.tarball }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           package_name=$(node -p "require('./package.json').name")
-          if npm view "${package_name}@${VERSION}" version >/dev/null 2>&1; then
-            echo "${package_name}@${VERSION} already exists on npm; skipping publish."
-            exit 0
+          spec="${package_name}@${VERSION}"
+          pack_args=()
+          if [[ "$DRY_RUN" != true ]]; then
+            if npm view "$spec" version > /dev/null 2> "$RUNNER_TEMP/npm-view.log"; then
+              echo "Reusing the published npm tarball for $spec"
+              pack_args=("$spec")
+              echo "published=true" >> "$GITHUB_OUTPUT"
+            elif ! grep -q 'code E404' "$RUNNER_TEMP/npm-view.log"; then
+              cat "$RUNNER_TEMP/npm-view.log" >&2
+              exit 1
+            fi
           fi
-          npm publish "${TARBALL}" --access public --provenance --tag "${DIST_TAG}"
+          tarball=$(npm pack --ignore-scripts --silent "${pack_args[@]}")
+          tar -xOzf "$tarball" package/package.json | node -e '
+            const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (pkg.name !== require("./package.json").name || pkg.version !== process.env.VERSION) {
+              throw new Error("Unexpected release tarball");
+            }'
+          tar -xOzf "$tarball" package/vendor/calcite-probe.jar > "$RUNNER_TEMP/calcite-probe.jar"
+          test -s "$RUNNER_TEMP/calcite-probe.jar"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to npm
+        if: ${{ inputs.dry_run != true && steps.pack.outputs.published != 'true' }}
+        env:
+          DIST_TAG: ${{ steps.meta.outputs.dist_tag }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm publish "${TARBALL}" --access public --provenance --tag "${DIST_TAG}"
 
       - name: Create GitHub Release
-        if: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && inputs.dry_run != true }}
+        if: ${{ inputs.dry_run != true }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
-          VERSION: ${{ steps.meta.outputs.version }}
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
           HAS_NOTES: ${{ steps.meta.outputs.has_notes }}
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: |
-          args=(release create "${TAG}" "${TARBALL}" vendor/calcite-probe.jar --title "${TAG}")
+          args=(release create "${TAG}" "${TARBALL}" "$RUNNER_TEMP/calcite-probe.jar" --verify-tag --title "${TAG}")
           if [ "${PRERELEASE}" = "true" ]; then
             args+=(--prerelease)
           fi
           if [ "${HAS_NOTES}" = "true" ]; then
-            args+=(--notes-file /tmp/release-notes.md)
+            args+=(--notes-file "$RUNNER_TEMP/release-notes.md")
           else
             args+=(--generate-notes)
           fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "Release ${TAG} already exists; uploading assets with --clobber."
-            gh release upload "${TAG}" "${TARBALL}" vendor/calcite-probe.jar --clobber
+            gh release upload "${TAG}" "${TARBALL}" "$RUNNER_TEMP/calcite-probe.jar" --clobber
           else
             gh "${args[@]}"
           fi
