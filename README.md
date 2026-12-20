@@ -4,13 +4,6 @@
 [![npm](https://img.shields.io/npm/v/@wcpe/calcite.svg)](https://www.npmjs.com/package/@wcpe/calcite)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-这是由 **wcpe 自维护的 Calcite fork**，独立发布为 `@wcpe/calcite`。本仓库负责后续功能开发、问题修复和版本发布。
-
-项目来源如下。
-
-- **自维护仓库**：[wcpe/calcite](https://github.com/wcpe/calcite)
-- **上游仓库**：[Bkm016/Calcite](https://github.com/Bkm016/Calcite)
-
 Calcite 用于以编程方式驱动**真实的 Minecraft Java 版客户端**。它负责下载与启动游戏、加入服务器，并提供读取客户端状态与实体、发送聊天和指令、截图等能力。Calcite 以三种形式提供：
 
 - **命令行工具**（`calcite`）
@@ -92,7 +85,7 @@ sudo usermod -aG render,video "$USER"      # 重新登录后生效；Docker 中�
 
 ## 安装
 
-本仓库维护 `@wcpe/calcite`，命令名为 `calcite`。开发和试用本地改动请走[源码安装](#从当前源码安装)。在 npm 上发布后，也可按包名安装。
+从 npm 全局安装 `@wcpe/calcite` 后，运行 `calcite doctor` 检查环境。开发或试用本地改动时，请参阅[从当前源码安装](#从当前源码安装)。
 
 ```bash
 npm install -g @wcpe/calcite
@@ -126,18 +119,16 @@ Calcite 发布包内包含四个通用技能。`calcite skills list` 列出技�
 
 ## 维护与发布
 
-本仓库由 wcpe 独立维护，发布版本从 Git tag 推导。正式发布使用 `vMAJOR.MINOR.PATCH` 格式，例如：
+发布正式版时，给目标提交打上 `vMAJOR.MINOR.PATCH` 格式的 Git 标签。下面以 `v0.7.0` 为例。
 
 ```bash
 git tag v0.7.0
 git push origin v0.7.0
 ```
 
-GitHub Actions 会从 tag 解析版本号，在构建和打包阶段同步更新 `package.json` 与 `package-lock.json`，然后发布对应版本的 `@wcpe/calcite`。日常开发时，仓库文件中的版本号作为本地开发默认值，发布 tag 会覆盖它。
+GitHub Actions 从标签中读取版本号，只在构建时更新 `package.json` 和 `package-lock.json`。如果 npm 上已有该版本，工作流会直接使用已发布的压缩包和包内的探针 JAR 创建 GitHub Release，跳过 npm 上传。
 
 npm 发布使用 Trusted Publishing 的 OIDC 认证，不需要在 GitHub Secrets 中保存长期 npm Token。请在 npm 包设置的 Trusted Publisher 中选择 GitHub Actions，填写组织或用户 `wcpe`、仓库 `Calcite`、工作流文件 `ci.yml`，并允许直接执行 `npm publish`。
-
-上游 Calcite 的更新可以通过 `upstream` remote 获取，再根据本仓库的改动决定合并和发布版本。
 
 ## 命令行
 
@@ -780,3 +771,7 @@ static void registerCalcite() {
 本项目以 [MIT](LICENSE) 许可证发布。第三方组件的许可信息见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 使用 Minecraft 须遵守 [Minecraft EULA](https://www.minecraft.net/eula)。连接正版服务器时，请使用您本人的正版账号。本项目与 Mojang Studios、Microsoft 无关。
+
+## 上游仓库
+
+本仓库是 [Bkm016/Calcite](https://github.com/Bkm016/Calcite) 的 fork，由 wcpe 独立维护。
