@@ -74,7 +74,11 @@ export function parseRootGeometry(output: string): { width: number; height: numb
  * Picks the Minecraft client window geometry from {@code xwininfo -root -tree} output.
  * Prefers windows whose title matches Minecraft/GLFW/LWJGL/SDL, falling back to the largest non-root window.
  */
-export function parseWindowGeometry(treeOutput: string, root: { width: number; height: number }): RecordingRegion | null {
+export function parseWindowGeometry(
+  treeOutput: string,
+  root: { width: number; height: number },
+  requestedId?: string,
+): RecordingRegion | null {
   interface Candidate {
     windowId: string;
     title: string;
@@ -96,6 +100,10 @@ export function parseWindowGeometry(treeOutput: string, root: { width: number; h
     const absX = Number(m[7]);
     const absY = Number(m[8]);
     if (width < 100 || height < 100) continue;
+    if (requestedId !== undefined) {
+      if (Number(windowId) !== Number(requestedId)) continue;
+      return clampRegion({ windowId, x: absX, y: absY, width, height }, root, false);
+    }
     // Skip windows identical to the full root canvas unless they explicitly match Minecraft
     const titledMatch = MC_TITLE_RE.test(title);
     if (!titledMatch && width === root.width && height === root.height && absX === 0 && absY === 0) continue;
@@ -218,6 +226,7 @@ export function resolveFramebufferEncoder(opts: {
 export function buildFfmpegArgs(params: {
   display: string;
   region: RecordingRegion;
+  windowId?: string;
   output: string;
   fps: number;
   crf: number;
@@ -226,13 +235,14 @@ export function buildFfmpegArgs(params: {
 }): string[] {
   // Use ultrafast + capped threads at high frame rates so encoding does not starve llvmpipe software GL.
   const preset = params.preset ?? (params.fps >= 45 ? 'ultrafast' : 'veryfast');
+  const pinned = params.windowId !== undefined;
   return [
-    '-y',
+    pinned ? '-n' : '-y',
     '-hide_banner',
-    '-loglevel',
-    'warning',
+    ...(pinned ? ['-nostats', '-copyts'] : ['-loglevel', 'warning']),
     '-f',
     'x11grab',
+    ...(params.windowId ? ['-window_id', String(Number(params.windowId))] : []),
     '-draw_mouse',
     params.cursor ? '1' : '0',
     '-framerate',
@@ -240,7 +250,9 @@ export function buildFfmpegArgs(params: {
     '-video_size',
     `${params.region.width}x${params.region.height}`,
     '-i',
-    `${params.display}+${params.region.x},${params.region.y}`,
+    pinned ? params.display : `${params.display}+${params.region.x},${params.region.y}`,
+    // Some X11 streams report a guessed frame rate. Set the output cadence as well as the capture rate.
+    ...(pinned ? ['-vf', `showinfo=checksum=0,setpts=PTS-STARTPTS,fps=${params.fps}`] : []),
     '-c:v',
     'libx264',
     '-preset',
@@ -328,10 +340,11 @@ export function parseFrameRate(rate: unknown): number | undefined {
 }
 
 /** Resolves the capture region on {@code display} via xwininfo, falling back to 1280x720 when unavailable. */
-export async function detectCaptureRegion(display: string, fullScreen: boolean): Promise<RecordingRegion> {
+export async function detectCaptureRegion(display: string, fullScreen: boolean, windowId?: string): Promise<RecordingRegion> {
   const fallbackRoot = { width: 1280, height: 720 };
   const xwininfo = which('xwininfo');
   if (!xwininfo) {
+    if (windowId) throw new CalciteError('missing_dependency', 'xwininfo is required to verify an explicit window ID');
     return clampRegion({ x: 0, y: 0, ...fallbackRoot }, fallbackRoot, true);
   }
   const env = { ...process.env, DISPLAY: display };
@@ -340,6 +353,7 @@ export async function detectCaptureRegion(display: string, fullScreen: boolean):
     const { stdout } = await execFileAsync(xwininfo, ['-root'], { env, timeout: 5_000 });
     root = parseRootGeometry(stdout) ?? fallbackRoot;
   } catch {
+    if (windowId) throw new CalciteError('record_failed', 'Cannot inspect X11 display');
     return clampRegion({ x: 0, y: 0, ...fallbackRoot }, fallbackRoot, true);
   }
   if (fullScreen) {
@@ -347,11 +361,17 @@ export async function detectCaptureRegion(display: string, fullScreen: boolean):
   }
   try {
     const { stdout } = await execFileAsync(xwininfo, ['-root', '-tree'], { env, timeout: 5_000 });
-    const win = parseWindowGeometry(stdout, root);
+    const win = parseWindowGeometry(stdout, root, windowId);
+    if (win && windowId) {
+      const info = await execFileAsync(xwininfo, ['-id', windowId], { env: { ...env, LC_ALL: 'C' }, timeout: 5_000 });
+      if (!/Map State:\s+IsViewable/.test(info.stdout)) throw new CalciteError('record_failed', 'Requested X11 window is hidden');
+    }
     if (win) return win;
-  } catch {
-    // Fall back to full root screen
+  } catch (error) {
+    if (error instanceof CalciteError) throw error;
+    // Only an unpinned recording may fall back to the root screen.
   }
+  if (windowId) throw new CalciteError('record_failed', 'Requested X11 window not found');
   return clampRegion({ x: 0, y: 0, ...root }, root, true);
 }
 
@@ -448,7 +468,7 @@ export interface RecorderHost {
   /** Overridable hooks for deterministic unit tests. */
   findBinary?: (name: string) => string | null;
   detectEncoders?: (ffmpegBin: string) => Promise<Set<string>>;
-  detectRegion?: (display: string, fullScreen: boolean) => Promise<RecordingRegion>;
+  detectRegion?: typeof detectCaptureRegion;
   spawnProcess?: (cmd: string, args: string[], env: NodeJS.ProcessEnv) => ChildProcess;
   probeFile?: (filePath: string) => Promise<Omit<RecordingResult, 'path' | 'durationMs'> & { durationMs?: number }>;
 }
@@ -479,6 +499,7 @@ interface ActiveSession {
 }
 
 interface ValidatedRecordOptions {
+  windowId?: string;
   fps: number;
   crf: number;
   cursor: boolean;
@@ -495,6 +516,12 @@ interface ValidatedRecordOptions {
 }
 
 function validateRecordOptions(opts: RecordOptions): ValidatedRecordOptions {
+  if (
+    opts.windowId !== undefined &&
+    (!/^(?:\d+|0x[\da-f]+)$/i.test(opts.windowId) || Number(opts.windowId) <= 0 || Number(opts.windowId) > 0xffffffff || opts.fullScreen)
+  ) {
+    throw new CalciteError('bad_request', 'windowId must be a positive X11 ID and cannot be combined with fullScreen');
+  }
   const fps = opts.fps ?? DEFAULT_FPS;
   if (!Number.isInteger(fps) || fps < 1 || fps > 120) {
     throw new CalciteError('bad_request', `fps must be an integer between 1 and 120 (got ${fps})`);
@@ -535,6 +562,7 @@ function validateRecordOptions(opts: RecordOptions): ValidatedRecordOptions {
     crf,
     cursor: opts.cursor ?? true,
     fullScreen: opts.fullScreen ?? false,
+    windowId: opts.windowId,
     preset: opts.preset,
     warmupMs,
     backend,
@@ -634,6 +662,7 @@ export class VideoRecorder {
       const parsed = validateRecordOptions(opts);
       const platform = this.host.platform ?? process.platform;
       const backend = resolveRecordingBackend(parsed.backend, parsed.clock, platform);
+      if (parsed.windowId && backend !== 'x11grab') throw new CalciteError('bad_request', 'windowId requires x11grab');
 
       const findBin = this.host.findBinary ?? which;
       const ffmpeg = findBin('ffmpeg');
@@ -671,7 +700,10 @@ export class VideoRecorder {
     }
 
     const detect = this.host.detectRegion ?? detectCaptureRegion;
-    const region = await detect(display, parsed.fullScreen);
+    const region = await detect(display, parsed.fullScreen, parsed.windowId);
+    if (parsed.windowId && (region.fullScreen || Number(region.windowId) !== Number(parsed.windowId))) {
+      throw new CalciteError('record_failed', 'Refusing to record a different window or desktop');
+    }
 
     if (await this.host.isRenderDisabled()) {
       await this.host.setRender(true);
@@ -682,6 +714,7 @@ export class VideoRecorder {
     const args = buildFfmpegArgs({
       display,
       region,
+      windowId: parsed.windowId,
       output,
       fps: parsed.fps,
       crf: parsed.crf,
@@ -689,18 +722,24 @@ export class VideoRecorder {
       preset: parsed.preset,
     });
     const env = { ...process.env, DISPLAY: display };
-    const session = await this.spawnFfmpeg(ffmpeg, args, env, {
-      output,
-      backend: 'x11grab',
-      clock: 'realtime',
-      encoder: 'libx264',
-      fps: parsed.fps,
-      crf: parsed.crf,
-      cursor: parsed.cursor,
-      display,
-      region,
-      restoreRender: renderState.restore,
-    });
+    const session = await this.spawnFfmpeg(
+      ffmpeg,
+      args,
+      env,
+      {
+        output,
+        backend: 'x11grab',
+        clock: 'realtime',
+        encoder: 'libx264',
+        fps: parsed.fps,
+        crf: parsed.crf,
+        cursor: parsed.cursor,
+        display,
+        region,
+        restoreRender: renderState.restore,
+      },
+      !!parsed.windowId,
+    );
 
     log.info(`recording started [x11grab] (${region.width}x${region.height}@${parsed.fps}fps on ${display} -> ${output})`);
     return this.toStatus(session);
@@ -806,6 +845,7 @@ export class VideoRecorder {
     args: string[],
     env: NodeJS.ProcessEnv,
     meta: Omit<ActiveSession, 'child' | 'startedAt' | 'stderr' | 'exited' | 'exitCode' | 'exitPromise'>,
+    waitForFrame = false,
   ): Promise<ActiveSession> {
     const spawnFn =
       this.host.spawnProcess ?? ((cmd, spawnArgs, spawnEnv) => spawn(cmd, spawnArgs, { env: spawnEnv, stdio: ['pipe', 'ignore', 'pipe'] }));
@@ -829,9 +869,22 @@ export class VideoRecorder {
 
     // Absorb asynchronous EPIPE errors on stdin when ffmpeg closes its input before we send 'q'.
     child.stdin?.on('error', () => undefined);
+    let firstFrame: number | undefined;
+    let notifyFrame: () => void;
+    const frameReady = new Promise<void>((resolve) => {
+      notifyFrame = resolve;
+    });
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (chunk: string) => {
       session.stderr = (session.stderr + chunk).slice(-MAX_STDERR);
+      if (!waitForFrame || firstFrame !== undefined) return;
+      // x11grab timestamps use Unix microseconds. Wait for the entire PTS even across pipe reads.
+      const match = /n:\s*0\s+pts:\s*(\d+)\s/.exec(session.stderr);
+      if (!match) return;
+      const time = Math.round(Number(match[1]) / 1000);
+      if (Math.abs(Date.now() - time) > 10_000) return;
+      firstFrame = time;
+      notifyFrame();
     });
 
     session.exitPromise = new Promise<number | null>((resolveExit) => {
@@ -850,7 +903,16 @@ export class VideoRecorder {
 
     // Catch immediate startup failures (bad display, missing encoder, permission denied).
     // Note: for very short fixed-timestep clips, ffmpeg may legitimately finish with code 0 within STARTUP_CHECK_MS.
-    await waitExit(session.exitPromise, STARTUP_CHECK_MS);
+    if (waitForFrame) {
+      await waitExit(Promise.race([session.exitPromise, frameReady]), 10_000);
+      if (!session.exited && firstFrame === undefined) {
+        await terminateFfmpeg(session);
+        throw new CalciteError('record_failed', 'Timed out waiting for the first X11 frame timestamp');
+      }
+      if (firstFrame !== undefined) session.startedAt = firstFrame;
+    } else {
+      await waitExit(session.exitPromise, STARTUP_CHECK_MS);
+    }
 
     if (session.exited && !(session.maxFrames && session.exitCode === 0)) {
       const detail = session.stderr.trim();
@@ -994,7 +1056,7 @@ async function terminateFfmpeg(session: ActiveSession): Promise<void> {
   }
 }
 
-async function waitExit(promise: Promise<number | null>, timeoutMs: number): Promise<boolean> {
+async function waitExit(promise: Promise<unknown>, timeoutMs: number): Promise<boolean> {
   let done = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

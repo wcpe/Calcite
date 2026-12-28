@@ -44,7 +44,7 @@ test('commands parse their arguments', async () => {
   await execute(client, ':record start /tmp/fb.mp4 backend=framebuffer clock=fixed fps=60 width=1280 height=720 scale=logical codec=hevc');
   await execute(client, ':record status');
   await execute(client, ':record stop');
-  await execute(client, ':record clip 2.5 /tmp/clip.mp4 30');
+  await execute(client, ':record clip 2.5 /tmp/clip.mp4 30 windowId=0x2a');
   await execute(client, ':record clip 3 /tmp/fixed.mp4 --backend framebuffer --clock fixed --fps 60');
   await execute(client, ':record run /tmp/story.json /tmp/out.mp4 60 backend=framebuffer clock=fixed');
   await execute(client, ':focus');
@@ -71,7 +71,7 @@ test('commands parse their arguments', async () => {
     ],
     ['recording'],
     ['stopRecording'],
-    ['recordClip', 2500, { output: '/tmp/clip.mp4', fps: 30 }],
+    ['recordClip', 2500, { output: '/tmp/clip.mp4', fps: 30, windowId: '0x2a' }],
     ['recordClip', 3000, { output: '/tmp/fixed.mp4', backend: 'framebuffer', clock: 'fixed', fps: 60 }],
     ['runStoryboard', '/tmp/story.json', { output: '/tmp/out.mp4', fps: 60, backend: 'framebuffer', clock: 'fixed' }],
     ['focusWindow'],

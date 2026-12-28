@@ -47,6 +47,9 @@ function parseRecordFlags(tokens: string[]): { positional: string[]; flags: Part
   const apply = (rawKey: string, rawVal: string) => {
     const key = rawKey.replace(/^--/, '').toLowerCase();
     switch (key) {
+      case 'windowid':
+        flags.windowId = rawVal;
+        break;
       case 'backend':
         if (!RECORD_BACKENDS.has(rawVal)) {
           throw new CalciteError('bad_request', `Invalid backend "${rawVal}" (expected auto, framebuffer or x11grab)`);
@@ -180,7 +183,7 @@ const COMMANDS: Record<string, ReplCommand> = {
   },
   render: { args: 'on|off', help: 'continuous rendering', run: (c, [mode]) => c.setRender(mode === 'on') },
   record: {
-    args: 'start [file] [fps] [crf] [backend=...] [clock=...] | stop | status | clip <sec> [file] [fps] [...] | run <script.json> [file] [fps] [...]',
+    args: 'start [file] [fps] [crf] [backend=...] [windowId=...] [clock=...] | stop | status | clip <sec> [file] [fps] [...] | run <script.json> [file] [fps] [...]',
     help: 'record video (framebuffer PBO or x11grab; realtime or fixed clock) or run a JSON storyboard',
     run: (c, [action, ...restArgs]) => {
       const { positional, flags } = parseRecordFlags(restArgs);

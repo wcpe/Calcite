@@ -1,0 +1,25 @@
+# 确认实例空闲并允许新建存档。此示例只观察画面，不发送按键。
+instance: visual-demo
+world:
+  name: VisualDemo
+  create: true
+  gameMode: creative
+target: Local
+version: '1.20.1'
+player: DemoPlayer
+mode: creative
+title: 画面验收
+evidence: both # screenshots、video 或 both
+out: visual-run
+fps: 20
+sampleMs: 40
+cursor: false
+
+# 按顺序添加任意片段。steps 中用 + 表示按下、- 表示释放、整数表示等待毫秒。
+trials:
+  - id: initial
+    label: 初始状态
+    steps: []
+    settleMs: 2000
+    checks:
+      - 画面符合预期

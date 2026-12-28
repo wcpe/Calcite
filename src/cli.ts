@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { Command, InvalidArgumentError, Option } from 'commander';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { listAccounts, removeAccount, startLogin } from './accounts.js';
 import { Client, defaultUsername, installVersion, type Account, type GameEvent, type GpuMode, type RenderMode } from './client.js';
 import { hasSharedLib, which } from './display.js';
@@ -77,6 +79,35 @@ program
       fail(err);
     }
   });
+
+const visual = program.command('visual').description('Compose offline HTML reviews from local media or capture a test client');
+
+// Keep live input opt-in. Import and rendering use only local files and never launch a client.
+for (const [name, description, option] of [
+  ['check', 'Check a YAML or JSON plan without launching Minecraft', '--check'],
+  ['record', 'Run a supervised YAML or JSON plan against a test client', '--live'],
+  ['import', 'Convert an existing video, start timestamp and trial log', ''],
+  ['template', 'Save a reusable, offline HTML timeline editor', ''],
+  ['render', 'Render a recording or a YAML/JSON timeline as an interactive HTML report', ''],
+] as const) {
+  const child = visual.command(name).description(description);
+  if (option)
+    child.argument('<plan>', 'YAML file (.yaml recommended, .yml supported) or JSON file (.json) describing the test instance and trials');
+  else child.helpOption(false).allowUnknownOption().argument('[options...]', 'use --help for file options');
+  child.action(async (arg: string | string[]) => {
+    const script = option ? 'run.mjs' : 'render.mjs';
+    const path = fileURLToPath(new URL('../scripts/visual/' + script, import.meta.url));
+    const args = Array.isArray(arg) ? [path, name, ...arg] : [path, option, arg];
+    const proc = spawn(process.execPath, args, {
+      stdio: 'inherit',
+      env: { ...process.env, CALCITE_SDK: fileURLToPath(new URL('./index.js', import.meta.url)) },
+    });
+    process.exitCode = await new Promise<number>((resolve, reject) => {
+      proc.once('error', reject);
+      proc.once('close', (code) => resolve(code ?? 1));
+    });
+  });
+}
 
 const skillsCommand = program.command('skills').description('List, read, install and remove bundled Agent Skills');
 

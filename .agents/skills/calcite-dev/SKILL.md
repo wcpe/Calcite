@@ -11,7 +11,7 @@ description: 在 Calcite 客户端驱动源码仓库开发、构建、从当前 
 
 1. 在仓库根目录确认 Node 满足 `package.json#engines`，构建要有支持 `--release 8` 的 JDK，优先检查 `JAVA_HOME/bin/javac` 和 `jar`，不只看 PATH 的 `java`。本仓库可用 JDK 21。
 2. 新 checkout 缺开发依赖，或锁文件改动需要干净安装时，运行 `npm ci --ignore-scripts`。它会重建 node_modules。已有匹配依赖可直接构建。
-3. 用户要求更新全局安装时运行 `npm run dev:global`。它先构建探针、启动器 JAR 和 TS，再执行 `npm install -g . --ignore-scripts`，最后检查全局入口和 MCP。需要同时同步源码附带的四个 Agent Skills 时运行 `npm run dev:setup`，它在此基础上执行 `calcite skills install --global`。只做开发或审查时用 `npm run build`，不改变全局安装。
+3. 用户要求更新全局安装时运行 `npm run dev:global`。它先构建探针、启动器 JAR 和 TS，再执行 `npm install -g . --ignore-scripts`，最后检查全局入口和 MCP。需要同时同步源码附带的 Agent Skills 时运行 `npm run dev:setup`，它在此基础上执行 `calcite skills install --global`。只做开发或审查时用 `npm run build`，不改变全局安装。
 4. `npm run check:global` 可以单独重跑。它校验全局包与当前构建，验证 PATH，并用全局 CLI 握手、列出工具、查询客户端，不登录或开游戏。版本相同不代表内容相同。
 5. 全局目录安装常是链接。确认链接目标再移动工作树或切分支；改源码后需重新构建。已启动的 MCP 进程和游戏进程仍可能使用旧代码。先结束自己启动的测试实例，重连 MCP，必要时重启测试客户端。不要停止别人的实例。
 
@@ -30,5 +30,5 @@ description: 在 Calcite 客户端驱动源码仓库开发、构建、从当前 
 ## 验收和插件联调
 
 - 运行与改动相关的定向测试，交付前用 `npm test` 覆盖构建、Node 与 probe JUnit。按范围运行 `npm run typecheck` 和 `npm run lint`，分开记录失败。需要下载 JUnit 时说明网络依赖。
-- 项目技能可独立使用。安装外部 calcite-skill 时，`$calcite-usage` 负责驱动客户端，`$calcite-probe-patterns` 负责扩展，`$calcite-debug` 负责排障，`$calcite-e2e-testing` 负责真机断言。工具可见性以新会话的列表为准。
+- 项目技能可独立使用。安装外部 calcite-skill 时，`$calcite-usage` 负责驱动客户端，`$calcite-probe-patterns` 负责扩展，`$calcite-debug` 负责排障，`$calcite-e2e-testing` 负责真机断言，`$calcite-visual-acceptance` 负责截图、连续录像和逐场景复核。工具可见性以新会话的列表为准。
 - 真机测试选择授权测试目标和独立实例。验收输入签名时分别取旧版和新版，核对游戏内状态变化。报告区分单元、MCP 握手、真机结果与未测项。不要在公开日志中附本机路径、账号、地址或凭据。

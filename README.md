@@ -66,7 +66,7 @@ Calcite 用于以编程方式驱动**真实的 Minecraft Java 版客户端**。�
 | Linux 截图（软件渲染） | `xvfb`、`libgl1-mesa-dri`；Minecraft 26.x 另需 `libegl1`、`libegl-mesa0` |
 | Linux GPU 加速（可选） | 上述依赖 + `VirtualGL 3.1.5+`（`vglrun`）+ 对应显卡的 EGL 驱动，用户需对 `/dev/dri/renderD*` 有读写权限（`render`/`video` 组） |
 | 视频录制（可选） | `ffmpeg`（macOS 上优先使用 VideoToolbox 硬件编码，推荐 `brew install ffmpeg`） |
-| X11 键鼠注入（仅 Linux 可选） | `xdotool`（仅用于 `focus_window` / `mouse_*` / `key_press`；macOS / Windows 暂不支持，直接人工操作窗口） |
+| X11 键鼠注入（仅 Linux 可选） | `xdotool`（用于可视化验收及 `focus_window` / `mouse_*` / `key_press`；macOS / Windows 暂不支持，直接人工操作窗口） |
 
 Debian / Ubuntu 安装基础显示依赖：
 
@@ -111,11 +111,38 @@ npm run check:global
 
 ### CLI 与 Agent Skills
 
-Calcite 发布包内包含四个通用技能。`calcite skills list` 列出技能，`calcite skills read calcite-usage` 读取同版本文档，`calcite skills status` 查看全局和当前项目是否安装。`calcite skills install --global` 把技能复制到用户级 `~/.agents/skills`，`--project` 写入当前项目的 `.agents/skills`。安装器保护已有的非 Calcite 技能，重复执行不会覆盖。
+Calcite 发布包内包含五个通用技能。`calcite skills list` 列出技能，`calcite skills read calcite-usage` 读取同版本文档，`calcite skills status` 查看全局和当前项目是否安装。`calcite skills install --global` 把技能复制到用户级 `~/.agents/skills`，`--project` 写入当前项目的 `.agents/skills`。安装器保护已有的非 Calcite 技能，重复执行不会覆盖。
 
 从 Calcite 源码开发时，`npm run dev:setup` 会构建、全局安装 `@wcpe/calcite` 并同步技能。仅更新 CLI 用 `npm run dev:global`。发布后的用户可以预览 `calcite setup --dry-run`，再执行 `calcite setup` 同时更新全局 CLI 和技能。`calcite setup --skills-only` 只同步技能。
 
 `calcite schema <tool>` 从当前 MCP 入口读取参数 schema。它适合 Agent 在调用 `launch_client`、`call_extension` 或录制工具前确认本版字段，不会启动游戏。
+
+### 可视化验收
+
+[`$calcite-visual-acceptance`](skills/calcite-visual-acceptance/SKILL.md) 直接使用[离线 HTML 模板](scripts/visual/review.html)。用浏览器打开它，选择一段 MP4 或一组图片，标记片段、检查项和依据。可导出带素材的单文件 HTML（原文件合计至多 64 MiB）或供命令行复用的 JSON。安装版执行 `calcite visual template --out review.html` 取得相同模板。
+
+批量出报告推荐 [YAML](skills/calcite-visual-acceptance/assets/review.yaml)（`.yaml` 或 `.yml`），也支持 [JSON](skills/calcite-visual-acceptance/assets/review.json)。素材路径相对于清单。无需游戏数据。视频命令行处理需要 FFmpeg 和 ffprobe，独立截图与浏览器模板无需额外工具。
+
+```bash
+calcite skills read calcite-visual-acceptance/assets/review.yaml > review.yaml
+# 编辑素材名、时间点和检查项后运行
+calcite visual render review.yaml --out preview
+```
+
+打开 `preview/index.html`。点击检查项跳转，播放时跟随当前片段。按 [复核说明](skills/calcite-visual-acceptance/references/evidence.md) 检查画面和数据后，可用新的输出目录加 `--pack` 打包。
+
+点击时间轴或检查项跳转，可在全片、当前步骤和自选 A–B 范围内循环、变速和暂停。视频可标记鼠标焦点和步骤提示。确认允许展示素材后，用 `calcite visual render review.yaml --out share --card` 生成独立卡片。将输出的 `reviewId` 传给同一运行库的 MCP 工具 `show_visual_review` 可在支持的宿主中展示，点击封面优先打开宿主弹窗，缺少接口时在卡片内播放。详见 [播放与卡片交付](skills/calcite-visual-acceptance/references/evidence.md#播放与卡片交付)。
+
+需要真机采集时，按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 确认实例空闲且允许创建测试存档。示例仅观察，按需编排 `trials`、`steps` 和 `checks`。支持 `screenshots`、`video`、`both`。
+
+```bash
+calcite skills read calcite-visual-acceptance/assets/singleplayer.yaml > plan.yaml
+calcite visual check plan.yaml
+calcite visual record plan.yaml
+calcite visual render visual-run --out replay
+```
+
+对已启动的客户端，`startRecording`、`recordClip`、MCP `start_recording` 和 `record_clip` 可传 `windowId` 将 X11 录制限定在指定窗口。REPL 例 `:record clip 3 test.mp4 20 backend=x11grab windowId=0x400005`。替换为实际 ID。显式指定 ID 时不允许回退到桌面，`startedAt` 对齐首帧，拒绝覆盖已有文件。
 
 ## 维护与发布
 
@@ -276,7 +303,7 @@ claude mcp add calcite -- calcite mcp
 | `get_chat` | 获取聊天记录 |
 | `get_logs` | 获取游戏日志与 Calcite 日志，用于排查崩溃 |
 | `set_render` | 开启或关闭持续渲染 |
-| `start_recording` | 开始录制 MP4 视频（跨平台 `framebuffer` 或 Linux `x11grab`；支持 `backend`、`clock`、`codec`、`width`、`height`、`scale`） |
+| `start_recording` | 开始录制 MP4 视频（跨平台 `framebuffer` 或 Linux `x11grab`；支持 `backend`、`clock`、`codec`、`width`、`height`、`scale`、`windowId`） |
 | `stop_recording` | 停止当前视频录制并收尾 MP4，返回路径、后端、时钟、编码器、分辨率、帧数、丢帧数与时长 |
 | `record_clip` | 录制指定秒数的 MP4 片段（`clock: "fixed"` 时严格按 `Math.round(seconds * fps)` 帧导出） |
 | `record_storyboard` | 执行声明式 JSON 分镜脚本（`setup → 录屏 → steps → 停录 → teardown`），支持 `backend` 与 `clock`（`fixed` 下按精确帧数推进等待） |
@@ -552,6 +579,8 @@ Calcite 提供两种录制后端和两种录制时钟，均可在 Node.js API、
 - `scale`：`'native'`（默认，采集完整物理像素，含 Retina 2×）、`'logical'`（按逻辑窗口像素输出）或自定义缩放倍率（如 `0.5`）。
 - `width` / `height`：显式指定输出分辨率（自动向下取偶数以兼容 `yuv420p`；可只填一项按宽高比推算）。
 - `codec`：`'auto'`（默认）、`'h264'`、`'hevc'`，或显式编码器名（`'h264_videotoolbox'`、`'hevc_videotoolbox'`、`'libx264'`、`'libx265'`）。
+
+Linux 验收可用 `windowId` 指定十进制或十六进制的 X11 窗口 ID。此时需要 `xwininfo`、可见窗口和独立显示器，不能同时传 `fullScreen:true`。录制等待首帧，再以其 Unix 毫秒时间作为 `startedAt`。请区分目标编码帧率、游戏实际 FPS 和状态采样间隔。用 [可视化验收](#可视化验收) 对照输入、画面和游戏状态。
 
 #### 录制时钟（`clock`）
 

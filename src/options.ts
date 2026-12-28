@@ -18,7 +18,8 @@ export function defaultOptions(
     narrator: '0',
     fullscreen: 'false',
     renderDistance: String(opts.renderDistance ?? 8),
-    simulationDistance: String(Math.min(opts.renderDistance ?? 8, 8)),
+    // The client rejects simulation distances below 5 even when rendering fewer chunks.
+    simulationDistance: String(Math.max(5, Math.min(opts.renderDistance ?? 8, 8))),
     maxFps: String(opts.maxFps ?? 30),
     ...(opts.muted === false ? {} : { soundCategory_master: '0.0' }),
     ...(opts.language ? { lang: opts.language.toLowerCase() } : {}),

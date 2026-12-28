@@ -1,0 +1,27 @@
+{
+  "instance": "visual-demo",
+  "world": {
+    "name": "VisualDemo",
+    "create": true,
+    "gameMode": "creative"
+  },
+  "target": "Local",
+  "version": "1.20.1",
+  "player": "DemoPlayer",
+  "mode": "creative",
+  "title": "画面验收",
+  "evidence": "both",
+  "out": "visual-run",
+  "fps": 20,
+  "sampleMs": 40,
+  "cursor": false,
+  "trials": [
+    {
+      "id": "initial",
+      "label": "初始状态",
+      "steps": [],
+      "settleMs": 2000,
+      "checks": ["画面符合预期"]
+    }
+  ]
+}

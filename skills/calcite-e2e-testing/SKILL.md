@@ -9,6 +9,8 @@ metadata:
 
 # Calcite 端到端验收
 
+用户需要视频、截图对照或逐项证据包时，配合 `$calcite-visual-acceptance`，先确认 `calcite visual --help` 可用。
+
 ## 独立使用
 
 - 离线查 `calcite schema get_state` 与 `calcite schema key_gui`。要确认真实连接，先查运行服务的 `list_clients`，或在已获授权的测试目标上启动 CLI。
