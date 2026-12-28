@@ -25,6 +25,7 @@ calcite launch 127.0.0.1:25565 -V 1.21.11 -n Demo --render off --no-reconnect
 | 用游戏键位开背包 | `:keypress key.inventory` | `keypress('key.inventory')` | `keypress {"key":"key.inventory"}` |
 | 观察屏幕 | `:gui` | `gui()` | `get_gui` |
 | 点击窗口像素 | `:clickgui 120 80 0` | `clickGui(120, 80)` | `click_gui {"x":120,"y":80,"button":0}` |
+| 悬停窗口像素 | `:hovergui 120 80` | `moveGui(120, 80)` | `hover_gui {"x":120,"y":80}` |
 | 屏幕内按键和输入 | `:guikey escape` / `:guitype hello world` | `keyGui('escape')` / `typeGui('hello world')` | `key_gui {"key":"escape"}` / `type_gui {"text":"hello world"}` |
 | 游戏事件 | `:events [名称正则]` | `eventsSince({since})` | `get_events` / `wait_for` |
 | 扩展 | `:ext` / `:call hud.tablist {"limit":5}` | `extensions()` / `call('hud.tablist',{limit:5})` | `list_extensions` / `call_extension` |

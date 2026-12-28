@@ -54,6 +54,7 @@ test('commands parse their arguments', async () => {
   await execute(client, ':pan 45 -10 0.5');
   await execute(client, ':gui');
   await execute(client, ':clickgui 120 80 1');
+  await execute(client, ':hovergui 120 80');
   await execute(client, ':guikey escape');
   await execute(client, ':guitype hello world');
   assert.deepEqual(calls, [
@@ -80,6 +81,7 @@ test('commands parse their arguments', async () => {
     ['panLook', { dyaw: 45, dpitch: -10, durationMs: 500 }],
     ['gui'],
     ['clickGui', 120, 80, { button: 1 }],
+    ['moveGui', 120, 80],
     ['keyGui', 'escape'],
     ['typeGui', 'hello world'],
   ]);

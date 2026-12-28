@@ -289,6 +289,16 @@ export class Client extends ClientCore {
   }
 
   /**
+   * Moves the pointer over the open screen at window pixel {@code x}/{@code y} (the same space
+   * {@link screenshot} uses) without clicking, feeding the screen's own mouseMoved chain so hover-only
+   * state such as item tooltips and button highlights updates. Fails with {@code no_screen} when no
+   * screen is open.
+   */
+  async moveGui(x: number, y: number): Promise<{ screen: string; x: number; y: number; hovered?: boolean; hoveredItem?: string }> {
+    return this.requireProbe().request('guimove', { x, y });
+  }
+
+  /**
    * Presses a key inside the open screen as a press+release pair. Unlike {@link keypress} — which injects the
    * key-mapping click edge that only gameplay-level consumption polls — this feeds the screen's own key event
    * chain: the inventory closes on its toggle key, every screen closes on Escape. {@code key} is a GLFW name

@@ -889,7 +889,7 @@ export function parseServer(server: string | ServerAddress): ServerAddress {
   return { host: s, port: 25565 };
 }
 
-/** Offline username derived from a client name (3-16 chars of [A-Za-z0-9_]). */
+/** Offline username derived from a client name (3-16 Unicode letters, digits or underscores). */
 export function defaultUsername(name: string): string {
   return name
     .replace(/[^A-Za-z0-9_]/g, '_')

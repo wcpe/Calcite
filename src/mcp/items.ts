@@ -132,7 +132,7 @@ export function registerItemTools({ server, manager, tasks }: ToolContext): void
     {
       title: 'Open screen',
       description:
-        'The open screen (custom UIs included, beyond containers): its class plus window and gui-scale dimensions needed to aim click_gui. screen is null when no screen is open.',
+        'The open screen (custom UIs included, beyond containers): its class plus window and gui-scale dimensions needed to aim click_gui or hover_gui. screen is null when no screen is open.',
       inputSchema: { client: clientName },
     },
     async ({ client }) => manager.resolve(client).gui(),
@@ -153,6 +153,22 @@ export function registerItemTools({ server, manager, tasks }: ToolContext): void
       },
     },
     async ({ client, x, y, button }) => manager.resolve(client).clickGui(x, y, { button }),
+  );
+
+  tool(
+    server,
+    'hover_gui',
+    {
+      title: 'Hover over the open screen',
+      description:
+        "Moves the pointer over the open screen at window pixel x/y without clicking, feeding the screen's own mouseMoved chain so hover-only state such as item tooltips and button highlights updates; gui-scale conversion happens inside the client. Aim straight off a screenshot. Fails with no_screen when no screen is open.",
+      inputSchema: {
+        client: clientName,
+        x: z.number().describe('Window pixel x (screenshot space)'),
+        y: z.number().describe('Window pixel y (screenshot space)'),
+      },
+    },
+    async ({ client, x, y }) => manager.resolve(client).moveGui(x, y),
   );
 
   tool(

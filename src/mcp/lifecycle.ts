@@ -48,7 +48,10 @@ export function registerLifecycleTools({ server, manager, paths, defaults }: Too
           })
           .optional()
           .describe('Singleplayer world to play in instead of joining a server; new worlds allow commands'),
-        username: z.string().optional().describe('Offline username (3-16 chars). Ignored when microsoft is set'),
+        username: z
+          .string()
+          .optional()
+          .describe('Offline username (3-16 Unicode letters, digits or underscores). Ignored when microsoft is set'),
         microsoft: z
           .union([z.boolean(), z.string()])
           .optional()

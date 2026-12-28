@@ -80,11 +80,11 @@ async function isVerified(dir: string): Promise<boolean> {
 }
 
 /**
- * Picks a tar that can extract a zip and understands Windows paths.
+ * Picks a tar fallback that understands the current platform's paths.
  *
- * <p>On Windows the `tar` found on PATH is often GNU tar from Git Bash, which reads `C:\...` as a remote host and
- * fails with "Cannot connect to C: resolve failed"; the bsdtar shipped in System32 does not. Elsewhere PATH's tar
- * is already the right one (bsdtar on macOS, GNU tar on Linux, both handling zip via libarchive/bsdtar).</p>
+ * <p>ZIP extraction prefers the native `unzip` utility. The tar fallback remains useful on systems without unzip,
+ * but it is deliberately no longer the primary Linux path because GNU tar does not reliably treat ZIP archives as
+ * archives.</p>
  */
 async function tarExecutable(): Promise<string> {
   if (process.platform === 'win32') {
@@ -92,6 +92,27 @@ async function tarExecutable(): Promise<string> {
     if (await exists(system)) return system;
   }
   return 'tar';
+}
+
+function isMissingExecutable(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT');
+}
+
+async function extractArchive(archive: string, staging: string): Promise<void> {
+  try {
+    await execFileAsync('unzip', ['-q', '-o', archive, '-d', staging], { timeout: 10 * 60_000 });
+    return;
+  } catch (error) {
+    if (!isMissingExecutable(error)) {
+      throw new Error(`Failed to extract Arthas ZIP with unzip: ${(error as Error).message}`, { cause: error });
+    }
+  }
+
+  try {
+    await execFileAsync(await tarExecutable(), ['-xf', archive, '-C', staging], { timeout: 10 * 60_000 });
+  } catch (error) {
+    throw new Error(`Failed to extract Arthas ZIP: unzip is unavailable and tar failed: ${(error as Error).message}`, { cause: error });
+  }
 }
 
 export interface ArthasRuntime {
@@ -122,8 +143,7 @@ export async function ensureArthas(paths: CalcitePaths, opts: { allowDownload?: 
     const staging = `${dir}.extract`;
     await rm(staging, { recursive: true, force: true });
     await mkdir(staging, { recursive: true });
-    // tar handles .zip on Windows 10+ (bsdtar) and everywhere else on Linux/macOS
-    await execFileAsync(await tarExecutable(), ['-xf', archive, '-C', staging], { timeout: 10 * 60_000 });
+    await extractArchive(archive, staging);
     const root = await findRuntimeRoot(staging);
     if (!root) throw new Error(`Extracted Arthas ${ARTHAS_VERSION} but found no arthas-core.jar in ${staging}`);
     for (const file of ARTHAS_REQUIRED_FILES) {

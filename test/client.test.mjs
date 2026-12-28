@@ -18,6 +18,25 @@ test('Client validates names', () => {
   assert.equal(c.phase, 'idle');
 });
 
+test('Client accepts Unicode offline usernames and rejects unsafe boundaries', () => {
+  const paths = resolvePaths('/tmp/calcite-unused-unicode');
+  const chinese = new Client({
+    name: 'cn-user',
+    version: '1.21.11',
+    account: { type: 'offline', username: '测试玩家' },
+    paths,
+  });
+  assert.equal(chinese.phase, 'idle');
+
+  for (const username of ['ab', '测试 玩家', '测试-玩家', 'a'.repeat(17)]) {
+    assert.throws(
+      () => new Client({ name: 'cn-user', version: '1.21.11', account: { type: 'offline', username }, paths }),
+      (err) => err instanceof CalciteError && err.code === 'bad_username',
+      username,
+    );
+  }
+});
+
 test('Client rejects mods without a loader', () => {
   assert.throws(() => new Client({ name: 'm', version: '1.21.11', mods: ['x.jar'], paths: resolvePaths('/tmp/calcite-unused') }), /loader/);
   assert.throws(
