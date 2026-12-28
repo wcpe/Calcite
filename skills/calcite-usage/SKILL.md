@@ -31,7 +31,7 @@ metadata:
 
 - 新实例使用唯一 `name`，`launch_client` 接受 `server` 或 `world`，二者选一。两者都省略时停在标题界面。已有存档不希望误建时传 `world: { name, create: false }`。首次启动可能需要下载资源，明确目标版本。
 - 先观察再操作。操作后轮询可验证的目标状态或查新增事件，使用有限超时。工具响应成功不保证游戏采纳了输入。
-- `keypress` 是游戏键位，如 `key.inventory` 开背包。屏幕打开后用 `get_gui`、`key_gui`、`type_gui`、`click_gui`。`key_press`/`mouse_click` 是另一路 OS 窗口输入，仅支持 Linux X11。容器物品优先 `click_slot`。
+- `keypress` 是游戏键位，如 `key.inventory` 开背包。屏幕打开后用 `get_gui`、`key_gui`、`type_gui`、`click_gui`、`hover_gui`（悬停看 tooltip 等）。`key_press`/`mouse_click` 是另一路 OS 窗口输入，仅支持 Linux X11。容器物品优先 `click_slot`。
 - 不向公共聊天发送测试文本。`type_gui` 修改输入框，Enter 可能发送或执行命令，Esc 用于取消，结果应读回验证。
 - 停止本次创建的实例用 `stop_client`，不干扰其他实例。已有实例在用户希望继续操作时保持运行。
 

@@ -44,6 +44,7 @@ test('every tool is documented and has an object schema', async (t) => {
     'account_list',
     'get_gui',
     'click_gui',
+    'hover_gui',
     'key_gui',
     'type_gui',
   ]) {

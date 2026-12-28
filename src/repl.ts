@@ -345,6 +345,11 @@ const COMMANDS: Record<string, ReplCommand> = {
         .clickGui(num(args, 0, 'x'), num(args, 1, 'y'), { button: args.length > 2 ? num(args, 2, 'button') : 0 })
         .then((out) => console.log(out)),
   },
+  hovergui: {
+    args: '<x> <y>',
+    help: 'hover over the open screen at window pixel x/y without clicking (updates tooltips/hover state)',
+    run: (c, args) => c.moveGui(num(args, 0, 'x'), num(args, 1, 'y')).then((out) => console.log(out)),
+  },
   guikey: {
     args: '<key>',
     help: 'press a key inside the open screen, e.g. escape or e (screens close on their own key chain)',

@@ -200,7 +200,7 @@ calcite launch play.example.com -V 1.21.11 -n Bot1
 | --- | --- | --- |
 | `-n, --name <name>` | `calcite` | 实例名，同时作为游戏目录名 |
 | `-V, --mc-version <version>` | `release` | 版本号，也可使用 `release` 或 `snapshot` |
-| `-u, --username <name>` | 实例名 | 离线用户名 |
+| `-u, --username <name>` | 实例名 | 离线用户名（3–16 个 Unicode 字母、数字或下划线） |
 | `-m, --microsoft [account]` | — | 使用已保存的微软账号（省略名称时使用主账号） |
 | `-r, --render <mode>` | macOS 交互模式 `always`，其余 `on-demand` | 渲染模式：`on-demand`、`always`、`off` |
 | `--headless-idle` | `false` | 配合 `--render off`，空闲时跳过游戏内部的世界绘制，减少服务器 CPU 占用 |
@@ -300,7 +300,7 @@ claude mcp add calcite -- calcite mcp
 | `get_container` | 查询当前打开的容器（类型、标题、槽位物品；熔炉另含燃烧状态与进度） |
 | `transfer` | 在当前容器与背包之间按物品搬运，可指定数量与目标槽位 |
 | `click_slot` | 点击容器槽位，支持拾取、快速移动、数字键交换、丢弃等模式 |
-| `get_gui` / `click_gui` | 查询 / 点击当前打开的屏幕（含自定义 UI）：按窗口像素点击（与截图同一坐标系），可瞄准非容器槽位的自定义屏幕按钮，无屏时 `no_screen` 失败 |
+| `get_gui` / `click_gui` / `hover_gui` | 查询 / 点击 / 悬停当前打开的屏幕（含自定义 UI）：按窗口像素（与截图同一坐标系）操作，`hover_gui` 只移动指针触发 tooltip 等悬停状态不点击，无屏时 `no_screen` 失败 |
 | `keypress` | 按游戏绑定 ID 触发键位，例如 `key.inventory`；与 X11 窗口输入 `key_press` 不同 |
 | `key_gui` / `type_gui` | 向已打开的屏幕发送按键或文本。Esc 和背包键是否关闭界面取决于屏幕处理和按键设置，无屏时返回 `no_screen` |
 | `close_container` | 关闭当前容器 |

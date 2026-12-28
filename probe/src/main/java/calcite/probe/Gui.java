@@ -25,6 +25,7 @@ final class Gui implements Ops.Module {
     public void register(Ops ops) {
         ops.add("gui", a -> info());
         ops.add("guiclick", a -> click(a.num("x"), a.num("y"), a.integer("button", 0)));
+        ops.add("guimove", a -> move(a.num("x"), a.num("y")));
         ops.add("guikey", a -> key(a.str("key")));
         ops.add("guitype", a -> typeText(a.str("text")));
     }
@@ -224,6 +225,62 @@ final class Gui implements Ops.Module {
     }
 
     /**
+     * Moves the pointer over the open screen at window pixel {@code x}/{@code y} by feeding the
+     * screen's {@code mouseMoved} chain, so hover-only state (item tooltips, button highlights,
+     * scrollbars) updates without a click. Fails fast when no screen is open.
+     */
+    Map<String, Object> move(final double x, final double y) throws Exception {
+        return game.onGameThread(() -> {
+            Object mc = game.requireMinecraft();
+            Object screen = requireScreen();
+            Object window = game.optCall(mc, "getWindow");
+            double winW = number(game.optCall(window, "getWidth"));
+            double winH = number(game.optCall(window, "getHeight"));
+            double guiW = number(game.optCall(window, "getGuiScaledWidth"));
+            double guiH = number(game.optCall(window, "getGuiScaledHeight"));
+            if (winW <= 0 || winH <= 0 || guiW <= 0 || guiH <= 0) {
+                throw new ProbeException("unsupported", "Window dimensions unreadable on this client");
+            }
+            double sx = x * guiW / winW;
+            double sy = y * guiH / winH;
+            Object mouse = game.optGet(mc, "mouseHandler");
+            if (mouse != null) {
+                // 容器屏的 hoveredSlot 在渲染帧里按 MouseHandler 坐标计算，光调屏幕 mouseMoved 不够。
+                ref.setIfPresent(mouse, "xpos", x);
+                ref.setIfPresent(mouse, "ypos", y);
+            }
+            invokeMouseMoved(screen, sx, sy);
+            Map<String, Object> out = new LinkedHashMap<String, Object>();
+            out.put("screen", screen.getClass().getName());
+            out.put("x", sx);
+            out.put("y", sy);
+            Object hovered = null;
+            Method findSlot = ref.method(screen.getClass(), "findSlot", 2, "double", "double");
+            if (findSlot != null) {
+                findSlot.setAccessible(true);
+                hovered = findSlot.invoke(screen, sx, sy);
+            } else {
+                try {
+                    hovered = ref.get(screen, "hoveredSlot");
+                } catch (Exception ignored) {
+                    // 非容器屏幕没有 hoveredSlot，属正常情况
+                }
+            }
+            out.put("hovered", hovered != null);
+            if (hovered != null) {
+                Object stack = game.optCall(hovered, "getItem");
+                if (stack != null && !Boolean.TRUE.equals(game.optCall(stack, "isEmpty"))) {
+                    Object name = game.optCall(stack, "getHoverName");
+                    if (name != null) {
+                        out.put("hoveredItem", game.text(name));
+                    }
+                }
+            }
+            return out;
+        }, 5000);
+    }
+
+    /**
      * Left/right-clicks the open screen at window pixel {@code x}/{@code y} as a press+release pair.
      * Fails fast when no screen is open — a silent miss would degrade automation into guessing.
      */
@@ -253,6 +310,19 @@ final class Gui implements Ops.Module {
             out.put("button", button);
             return out;
         }, 5000);
+    }
+
+    /**
+     * Calls {@code mouseMoved} so hover state updates through the same chain a real pointer uses.
+     * Legacy {@code (double,double)} is the shape 1.14.4–1.20.1 (and later) screens take.
+     */
+    private void invokeMouseMoved(Object screen, double sx, double sy) throws Exception {
+        Method legacy = ref.method(screen.getClass(), "mouseMoved", 2, "double", "double");
+        if (legacy != null) {
+            legacy.invoke(screen, sx, sy);
+            return;
+        }
+        throw new ProbeException("unsupported", "Screen method not found on this client: mouseMoved");
     }
 
     /**
