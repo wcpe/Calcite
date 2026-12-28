@@ -9,6 +9,8 @@ import { stringify } from 'yaml';
 import { listSkills, readSkill, installSkills } from '../dist/skills.js';
 import { parsePlan } from '../scripts/visual/plan.mjs';
 import { evidenceMode, validateTrial } from '../scripts/visual/capture.mjs';
+import { defaults, summarize, qualityNotice } from '../scripts/visual/quality.mjs';
+import { cardParts, sliceTimeline, videoInfo } from '../scripts/visual/media.mjs';
 import { serverLog } from '../scripts/visual/server-log.mjs';
 import { zipEntries } from '../dist/zip.js';
 import { tempDir } from './helpers.mjs';
@@ -28,6 +30,8 @@ test('visual skill can be discovered, read and installed independently of the pl
   const json = await readSkill(name + '/assets/singleplayer.json');
   const plan = parsePlan(sample.path, sample.content);
   assert.deepEqual(plan, JSON.parse(json.content));
+  assert.equal(plan.fps, defaults.fps);
+  assert.equal(plan.crf, defaults.crf);
   assert.equal(plan.server, undefined);
   assert.equal(plan.world.create, true);
   assert.equal(plan.out, 'visual-run');
@@ -117,6 +121,10 @@ test('preflight rejects conflicting plans and unbalanced inputs before opening a
   for (const [extra, pattern] of [
     [{ trials: [] }, /至少需要/],
     [{ trials: [trial, trial] }, /重复/],
+    [{ trials: [trial], windowSize: [853, 480] }, /windowSize/],
+    [{ trials: [trial], minGameFps: 61 }, /minGameFps/],
+    [{ trials: [trial], softwareThreads: 0 }, /softwareThreads/],
+    [{ trials: [trial], memory: '6' }, /memory/],
     [{ trials: [trial], scenario: 'legacy' }, /trials/],
   ]) {
     await writeFile(file, JSON.stringify({ ...plan, ...extra }));
@@ -440,4 +448,114 @@ test('a detached video report plays original media while the inline preview pres
     encoding: 'utf8',
   });
   assert.equal(Number(duration.stdout), 4);
+  const info = videoInfo(preview);
+  assert.equal(info.fps, 20);
+  assert.equal(info.width, 640);
+  assert.deepEqual(inline.videoInfo, info);
+  const manifest = JSON.parse(await readFile(join(out, 'cards.json'), 'utf8'));
+  assert.equal(manifest.host[0].preview, false);
+  assert.equal(manifest.inline[0].preview, true);
+  assert.equal(manifest.inline[0].video.fps, 20);
+  assert.equal(manifest.inline[0].file, 'inline.html');
+  assert.match(manifest.host[0].reviewId, /^[0-9a-f]{64}$/);
+  const start = join(dir, 'capture.start');
+  const oldTrials = join(dir, 'legacy.json');
+  await writeFile(start, '1000');
+  const history = [
+    [0, 0, 0, 0, 0, 0, 0, 1],
+    [1000, 0, 0, 0, 0, 0, 0, 1],
+  ];
+  await writeFile(oldTrials, JSON.stringify({ trials: [{ label: 'legacy', start: new Date(1000).toISOString(), history }] }));
+  const imported = visual(
+    'import',
+    '--video',
+    join(dir, video),
+    '--start',
+    start,
+    '--trials',
+    oldTrials,
+    '--title',
+    '旧记录',
+    '--out',
+    join(dir, 'imported'),
+  );
+  assert.equal(imported.status, 0, imported.stderr);
+});
+
+test('recording distinguishes game samples from encoder cadence', () => {
+  assert.deepEqual(defaults, { fps: 30, crf: 18 });
+  const low = summarize([undefined, 0, 8, 26], 24);
+  assert.equal(low.median, 8);
+  assert.match(qualityNotice('动作', low), /游戏帧率偏低/);
+  assert.equal(summarize([8, 40], 24).status, 'ok');
+  assert.equal(summarize([null, NaN], 24).status, 'unknown');
+});
+
+test('a split inside a long step keeps each check and click exactly once', () => {
+  const checks = [
+    { label: 'early', atMs: 0 },
+    { label: 'split', atMs: 2000 },
+    { label: 'late', verdict: '失败' },
+  ];
+  const source = { trials: [{ startMs: 500, endMs: 4500, checks, cues: [{ atMs: 2050, button: 1, moveMs: 150, x: 0.3, y: 0.4 }] }] };
+  const a = sliceTimeline(source, 0, 2500),
+    b = sliceTimeline(source, 2500, 5000);
+  assert.deepEqual(a.trials[0].checks, [checks[0]]);
+  assert.equal(a.trials[0].cues.length, 0);
+  assert.equal(b.trials[0].cues[0].moveMs, 50);
+  assert.equal(b.trials[0].cues[0].atMs, 50);
+  assert.deepEqual(b.trials[0].checks, [{ label: 'split', atMs: 0 }, checks[2]]);
+  assert.equal(checks[1].atMs, 2000);
+});
+
+test('limited cards split at step boundaries without reducing the original frame rate', async (t) => {
+  if (spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0)
+    return t.skip('FFmpeg tools unavailable');
+  const dir = await tempDir(t, 'visual-parts-');
+  const file = join(dir, 'review.mp4');
+  const render = spawnSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=640x360:rate=30',
+      '-t',
+      '12',
+      '-c:v',
+      'libx264',
+      '-threads',
+      '2',
+      '-crf',
+      '18',
+      file,
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(render.status, 0, render.stderr);
+  const source = {
+    video: 'review.mp4',
+    title: '测试',
+    durationMs: 12000,
+    trials: Array.from({ length: 4 }, (_, i) => ({
+      label: String(i),
+      startMs: i * 3000,
+      endMs: (i + 1) * 3000,
+      checks: [{ label: String(i), atMs: 1400 }],
+    })),
+  };
+  const parts = [];
+  for await (const part of cardParts(dir, source, 510000, undefined, videoInfo(file))) {
+    assert.ok(Buffer.byteLength(JSON.stringify(part.result)) < 510000);
+    assert.equal(part.result.videoInfo.fps, 30);
+    assert.equal(part.result.videoInfo.width, 640);
+    parts.push(part);
+  }
+  assert.ok(parts.length > 1);
+  assert.deepEqual(
+    parts.flatMap((p) => p.result.trials.flatMap((t) => t.checks.map((c) => p.startMs + t.startMs + c.atMs))),
+    [1400, 4400, 7400, 10400],
+  );
 });

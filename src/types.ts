@@ -740,7 +740,7 @@ export interface RecordOptions {
   output?: string;
   /** Target frames per second, 1-120 (default 30). */
   fps?: number;
-  /** Quality 0-51 (H.264/H.265 CRF; mapped to VideoToolbox -q:v on macOS); lower is sharper (default 20). */
+  /** Quality 0-51 (H.264/H.265 CRF; mapped to VideoToolbox -q:v on macOS); lower is sharper (default 18). */
   crf?: number;
   /** Draw the X11 mouse cursor in the video (x11grab only, default true). */
   cursor?: boolean;

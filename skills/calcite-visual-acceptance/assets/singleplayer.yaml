@@ -11,7 +11,8 @@ mode: creative
 title: 画面验收
 evidence: both # screenshots、video 或 both
 out: visual-run
-fps: 20
+fps: 30
+crf: 18
 sampleMs: 40
 cursor: false
 

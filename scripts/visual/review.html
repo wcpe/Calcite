@@ -1693,8 +1693,10 @@
       }
       function updateTitle() {
         document.title = $('title').textContent = data.title || '可视化验收';
-        $('summary').textContent = data.summary ?? '';
-        $('summary').hidden = editing || !data.summary;
+        const videoInfo = data.videoInfo;
+        const quality = videoInfo ? videoInfo.width + '×' + videoInfo.height + ' · ' + Number(videoInfo.fps.toFixed(1)) + ' FPS' : '';
+        $('summary').textContent = [quality, data.lowFps ? '游戏低帧率' : '', data.summary].filter(Boolean).join(' · ');
+        $('summary').hidden = editing || !$('summary').textContent;
       }
       function overview() {
         updateTitle();
@@ -1881,6 +1883,7 @@
             ? '输入序列  ' + t.inputs.map((i) => (typeof i === 'object' ? JSON.stringify(i) : i)).join('  ')
             : '',
           t.fps ? '采集开始时  ' + t.fps + ' FPS' : '',
+          t.gameFps?.samples ? '游戏帧率  ' + t.gameFps.min + '–' + t.gameFps.max + ' FPS，中位数 ' + t.gameFps.median + ' FPS' : '',
         ];
         if (t.note && t.checks?.length) facts.push(t.note);
         if (t.metrics) {

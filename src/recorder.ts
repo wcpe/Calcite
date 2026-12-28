@@ -21,7 +21,7 @@ const execFileAsync = promisify(execFile);
 const log = logger('recorder');
 
 const DEFAULT_FPS = 30;
-const DEFAULT_CRF = 20;
+const DEFAULT_CRF = 18;
 const DEFAULT_WARMUP_MS = 250;
 const STARTUP_CHECK_MS = 200;
 const STOP_GRACE_MS = 5_000;
@@ -242,6 +242,8 @@ export function buildFfmpegArgs(params: {
     ...(pinned ? ['-nostats', '-copyts'] : ['-loglevel', 'warning']),
     '-f',
     'x11grab',
+    '-thread_queue_size',
+    '8',
     ...(params.windowId ? ['-window_id', String(Number(params.windowId))] : []),
     '-draw_mouse',
     params.cursor ? '1' : '0',
