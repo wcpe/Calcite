@@ -154,7 +154,7 @@ async function main() {
         allowScreen: c.trials?.[0]?.allowScreen === true,
         fps: c.fps,
         crf: c.crf,
-        cursor: c.cursor,
+        cursor: c.cursor ?? !c.trials.some((row) => row.steps.some((step) => step.move || String(step).startsWith('+mouse'))),
         sampleMs: c.sampleMs,
         metadata,
         windowId,

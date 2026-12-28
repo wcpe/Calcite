@@ -26,9 +26,16 @@ function validate(steps, allowScreen) {
     }
     if (step && typeof step === 'object') {
       check(
-        allowScreen && Object.keys(step).length === 1 && Array.isArray(step.move) && step.move.length === 2 && step.move.every(unit),
+        allowScreen &&
+          Object.keys(step).every((k) => ['move', 'moveMs', 'zoom'].includes(k)) &&
+          Array.isArray(step.move) &&
+          step.move.length === 2 &&
+          step.move.every(unit),
         '移动鼠标需要 allowScreen 和 move: [x, y]，坐标范围 0–1',
       );
+      check(step.moveMs === undefined || integer(step.moveMs, 0, 5000), 'moveMs 应为 0–5000 毫秒');
+      check(step.zoom === undefined || (Number.isFinite(step.zoom) && step.zoom >= 1 && step.zoom <= 3), 'zoom 应为 1–3 倍');
+      delay += step.moveMs ?? 1200;
       continue;
     }
     const match = typeof step === 'string' && /^([+-])([a-zA-Z0-9_]+|mouse[1-5])$/.exec(step);
@@ -48,7 +55,7 @@ export function validateTrial({ id, label, steps, settleMs = 1600, shotMs, allow
   check(Array.isArray(checks) && checks.every((item) => typeof item === 'string' && item.trim()), '采集计划的 checks 应为检查项名称列表');
   check(pauseBefore === undefined || (typeof pauseBefore === 'string' && pauseBefore.trim()), 'pauseBefore 应为复核提示');
   validate(steps, allowScreen);
-  const total = steps.reduce((n, step) => n + (typeof step === 'number' ? step : 0), settleMs);
+  const total = steps.reduce((n, step) => n + (typeof step === 'number' ? step : (step.moveMs ?? 0)), settleMs);
   check(shotMs === undefined || integer(shotMs, 0, total - 1), 'shotMs 必须在本段观察时长内');
   ids.add(id);
 }
@@ -109,6 +116,39 @@ export async function record(bot, config, scenario) {
       y = (Y - box.y) / (box.height - 1);
     check(unit(x) && unit(y), '鼠标不在指定窗口内');
     return { x: +x.toFixed(5), y: +y.toFixed(5) };
+  }
+  // 使用经过的真实时间插值，避免进程启动、焦点校验等耗时逐帧累积。
+  async function glide(step, box, screen, signal, startMs, cues) {
+    const from = await pointer(box);
+    const [x, y] = step.move;
+    const dx = x - from.x,
+      dy = y - from.y;
+    const distance = Math.hypot(dx, (dy * box.height) / box.width);
+    const duration = step.moveMs ?? Math.min(1200, Math.max(110, Math.round(distance * 1650)));
+    const begin = ms();
+    cues.push({ atMs: begin - startMs, ...from });
+    for (;;) {
+      if (signal.aborted) return;
+      await focused();
+      if (signal.aborted) return;
+      const ratio = duration ? Math.min(1, (ms() - begin) / duration) : 1;
+      await xdo(
+        'mousemove',
+        '--window',
+        String(windowId),
+        String(Math.round((from.x + dx * ratio) * (box.width - 1))),
+        String(Math.round((from.y + dy * ratio) * (box.height - 1))),
+      );
+      if (ratio === 1) break;
+      const wait = Math.min(12, begin + duration - ms());
+      if (wait > 0) await sleep(wait, undefined, { signal });
+    }
+    const atMs = ms() - startMs;
+    await focused();
+    check((await state(true)).screen === screen, '移动中界面变化，停止操作');
+    const point = await pointer(await geometry());
+    check(Math.abs(point.x - x) * box.width <= 1 && Math.abs(point.y - y) * box.height <= 1, '鼠标未到达目标位置');
+    cues.push({ atMs, ...point, moveMs: atMs - (begin - startMs), zoom: step.zoom });
   }
   let dimension;
   async function state(allowScreen) {
@@ -224,19 +264,7 @@ export async function record(bot, config, scenario) {
             await focused();
             targetScreen = (await state(allowScreen)).screen;
             check(targetScreen, '界面已关闭，停止移动鼠标');
-            const box = await geometry();
-            const [x, y] = step.move;
-            await focused();
-            if (cancel.signal.aborted) return;
-            await xdo(
-              'mousemove',
-              '--window',
-              String(windowId),
-              String(Math.round(x * (box.width - 1))),
-              String(Math.round(y * (box.height - 1))),
-            );
-            const point = await pointer(box);
-            cues.push({ atMs: ms() - startMs, ...point });
+            await glide(step, await geometry(), targetScreen, cancel.signal, startMs, cues);
           } else {
             let point;
             if (/^\+mouse[1-5]$/.test(step)) {

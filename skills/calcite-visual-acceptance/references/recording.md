@@ -2,7 +2,9 @@
 
 ## 选择入口
 
-已启动且获准操作的客户端可直接调用 `client.screenshot({keep:false})` 取得 PNG。录屏使用 `client.startRecording(options)`、`client.recording()`、`client.stopRecording()` 或 `client.recordClip(3000, options)`。长录制在启动成功后用 `try/finally` 收尾。MCP 对应 `screenshot`、`start_recording`、`stop_recording`、`record_clip`，实际参数先查 `calcite schema start_recording`。
+真机验收默认使用 `evidence: both`。预检录屏和截图能力，使用可渲染的窗口，避免 `--render off`。每个关键操作单独分段，按预期变化设置 `shotMs`。操作前开始录屏，保留稳定后的画面再停录。渲染时从录像提取每段前、中、后三张截图。用户要求仅录像或截图时才相应改用 `video` 或 `screenshots`。
+
+已启动且获准操作的客户端可直接调用 `client.screenshot({keep:false})` 取得 PNG。录屏使用 `client.startRecording(options)`、`client.recording()`、`client.stopRecording()` 或 `client.recordClip(3000, options)`。长录制在启动成功后用 `try/finally` 收尾。MCP 对应 `screenshot`、`start_recording`、`stop_recording`、`record_clip`，实际参数先查 `calcite schema start_recording`。自行录制时，记录视频起点和实际操作时刻，用本轮 MP4 编写 `review.yaml`，渲染时加 `--evidence both` 提取截图。
 
 在 Linux X11 上指定 `{backend:"x11grab",windowId:"0x400005",fps:20,crf:19}`。将示例 ID 换为本客户端显示器上的已核实窗口。指定 ID 后，首帧时间来自 X11，找不到窗口就报错，拒绝全屏回退和覆盖文件。使用专用无遮挡的 Xvfb，保持窗口可见、位置及大小稳定。跨平台短片可选 `framebuffer` 并省略窗口 ID。联机测按键使用实时钟。
 
@@ -43,7 +45,7 @@ out: visual-run
 windowTitle: 'Minecraft 1.20.1' # 填入实际窗口标题
 mode: creative
 title: 物品栏与模型对照
-evidence: screenshots
+evidence: both
 trials:
   - id: initial
     label: 初始状态
@@ -55,7 +57,9 @@ trials:
 - 单机验收时移除 `server`，改用 `world: { name: VisualDemo, create: true, gameMode: creative }`。只在隔离实例授权新建存档时设置 `create: true`，复用已有测试世界设置 `false`。单机可省略 `windowTitle`，在 `begin` 前人工核对提示的标题和焦点。禁止组合单机与服务器回读。
 - `mode` 是游戏模式。`target` 是报告中的目标标识，代理路由需独立核实。`mods` 是本地 JAR 路径数组，`loader` 采用本版 Calcite 的加载器格式。`resourcePack` 填最近一次资源重载的精确条目，如 `file/TestPack.zip`。记录资源包版本与实拍确认结果。
 - 按键前缀为按下 `+` 和释放 `-`，数字为等待毫秒。例 `["+mouse1", 120, "-mouse1"]`。默认发现 GUI 就停止，预期有界面才设 `allowScreen`。仅观察可用空数组。`shotMs` 是相对输入起点的目标时刻，直接截图记录请求及返回时间，精度受采样间隔和渲染影响。`settleMs` 默认 1600。
-- 在已打开的界面上操作时，在该段设置 `allowScreen: true`，用 `steps: [{move: [0.45, 0.3]}, 300, '+mouse1', 100, '-mouse1']` 等序列。先用截图核对目标位置，再替换示例坐标。原点是窗口左上角，横纵坐标各为 0 到 1。窗口失焦、界面关闭或指针越界会中止相应操作。移动与按下事件按段内毫秒写入 `cues`，只包含窗口相对坐标。设置 `cursor: false` 可减少系统指针与回放标记重叠。未通过录制计划发送的操作不会自动补录。
+- 在已打开的界面上操作时，在该段设置 `allowScreen: true`，用 `steps: [{move: [0.45, 0.3]}, 300, '+mouse1', 100, '-mouse1']` 等序列。先用截图核对目标位置，再替换示例坐标。原点是窗口左上角，横纵坐标各为 0 到 1。窗口失焦、界面关闭或指针越界会中止相应操作。移动时默认按距离匀速滑向目标，到达后再执行后续操作。可用 `moveMs` 显式指定 0–5000 毫秒，0 为直接到达。移动耗时计入场景时长，预留界面响应时间后再截图。
+- 要突出小字、提示或具体格子时可写 `steps: [{move: [0.45, 0.3], moveMs: 350, zoom: 1.85}, 900]`。`zoom` 取 1 到 3，控制回放放大倍数，不改变游戏视角或点击坐标。没有必要时省略。
+- 计划含鼠标操作时默认关闭录制系统指针，避免双光标。仍可显式设置 `cursor`。实测起点、终点、移动时长和按下事件按段内毫秒写入 `cues`。只保存窗口相对坐标，未通过计划发送的操作不会自动补录。
 - `fps` 录制默认 20，范围 5–60。`crf` 默认 19，范围 0–51，越低文件通常越大。`cursor` 控制光标。`maxFps` 控制游戏帧率上限，默认 60。`sampleMs` 默认 40，范围 15–1000。速度或着地读数缺失时停止。
 - 自行定义 `trials`，每段使用唯一的 `id` 和 `label`。可选 `checks` 是检查项名称数组，只描述预期，采集阶段不填结果。需要人工核实时设置 `pauseBefore` 为提示文字，输入 `ready` 后继续。复核报告时使用附注记录实际结论。
 - 可选 `serverLog` 读取本机子服新增的英文日志，按玩家 UUID 关联兼容的动作日志，只保留匹配的动作和状态字段。`readback: true` 还需操作者通过已授权控制台执行 `SERVER_READ` 只读查询，等待新日志。缺少日志时在复核附注里补录脱敏后的可信回执。
