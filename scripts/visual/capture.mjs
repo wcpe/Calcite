@@ -5,6 +5,7 @@ import { mkdir, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
+import { defaults, preflight, qualityNotice, summarize } from './quality.mjs';
 
 const execute = promisify(execFile);
 const check = (ok, msg) => {
@@ -72,7 +73,9 @@ export async function record(bot, config, scenario) {
     subtitle = '',
     player,
     windowId,
-    fps = 20,
+    fps = defaults.fps,
+    crf = defaults.crf,
+    minGameFps,
     sampleMs = 40,
     display = bot.status().display,
     mode,
@@ -84,6 +87,7 @@ export async function record(bot, config, scenario) {
   check(/^:\d+(?:\.0)?$/.test(display) && bot.status().display === display, '仅使用与测试实例一致的专用本地 DISPLAY');
   check(player && title && Number(windowId) > 0, '需要指定玩家、片名和已核实的游戏窗口 ID');
   check(integer(fps, 5, 60) && integer(sampleMs, 15, 1000), '录制帧率或采样间隔无效');
+  check(integer(crf, 0, 51) && (minGameFps === undefined || integer(minGameFps, 1, 120)), '录制质量参数无效');
   const env = { ...process.env, DISPLAY: display };
   const xdo = async (...args) => (await execute('xdotool', args, { env, timeout: 2000 })).stdout.trim();
   let interrupted = false,
@@ -165,6 +169,26 @@ export async function record(bot, config, scenario) {
 
   await focused();
   await state(!!config.allowScreen);
+  const target = minGameFps ?? Math.ceil(fps * 0.8);
+  let quality;
+  if (video) {
+    const gpu = bot.status().gpu;
+    const { initial, current } = await preflight(
+      async () => {
+        await focused();
+        return state(!!config.allowScreen);
+      },
+      target,
+      config.resize,
+    );
+    quality = { backend: gpu?.backend, renderer: gpu?.renderer, initial, preflight: current };
+    console.log('录制前检查', JSON.stringify(quality));
+    const warning = qualityNotice('录制前', current);
+    if (warning) {
+      check(minGameFps === undefined, warning);
+      console.warn(warning);
+    }
+  }
   await mkdir(dir, { recursive: false });
   const journal = {
     title,
@@ -174,7 +198,8 @@ export async function record(bot, config, scenario) {
     evidence,
     captureFps: video ? fps : undefined,
     sampleMs,
-    crf: video ? (config.crf ?? 19) : undefined,
+    crf: video ? crf : undefined,
+    quality,
     cursor: video ? (config.cursor ?? true) : undefined,
     trials: [],
     gaps: [],
@@ -244,7 +269,14 @@ export async function record(bot, config, scenario) {
       const before = await state(allowScreen);
       const startMs = ms();
       const screens = [];
-      const append = ({ player: p, screen }) => {
+      const rates = [];
+      let lastRate = -Infinity;
+      const append = ({ player: p, screen, fps: gameFps }) => {
+        const elapsed = ms() - startMs;
+        if (video && elapsed - lastRate >= 500) {
+          rates.push(gameFps);
+          lastRate = elapsed;
+        }
         const current = screen ?? null;
         if (!screens.length || screens.at(-1)[1] !== current) screens.push([ms() - startMs, current]);
         const values = [p.x, p.y, p.z, p.vx, p.vy, p.vz];
@@ -266,18 +298,22 @@ export async function record(bot, config, scenario) {
             check(targetScreen, '界面已关闭，停止移动鼠标');
             await glide(step, await geometry(), targetScreen, cancel.signal, startMs, cues);
           } else {
-            let point;
+            let click;
             if (/^\+mouse[1-5]$/.test(step)) {
               await focused();
               const screen = (await state(allowScreen)).screen;
               if (targetScreen) check(screen === targetScreen, '目标界面变化，停止点击');
-              point = await pointer(await geometry());
+              // 游戏内鼠标锁在准星，窗口坐标不能表示武器命中点。只在有界面时画光标。
+              const button = Number(step.at(-1));
+              click = screen
+                ? { ...(await pointer(await geometry())), button }
+                : { text: ['左键', '中键', '右键', '滚轮上', '滚轮下'][button - 1] };
             }
             if (step[0] === '+') await focused();
             if (cancel.signal.aborted) return;
             const atMs = ms() - startMs;
             await send(step[0] === '+', step.slice(1));
-            if (point) cues.push({ atMs, ...point, button: Number(step.at(-1)) });
+            if (click) cues.push({ atMs, ...click });
             events.push([ms() - startMs, step]);
           }
         }
@@ -321,11 +357,16 @@ export async function record(bot, config, scenario) {
         screens,
         history,
         fps: before.fps,
+        gameFps: video ? summarize(rates, target) : undefined,
         mode: before.player.gameMode,
         yaw: before.player.yaw,
         pitch: before.player.pitch,
       };
       journal.trials.push(row);
+      if (video) {
+        const warning = qualityNotice(label + ' · ', row.gameFps);
+        if (warning) console.warn(warning);
+      }
       await save();
       if (observe) {
         row.server = await observe({ id, start: journal.startedAt, startMs, endMs: row.endMs });
@@ -344,7 +385,8 @@ export async function record(bot, config, scenario) {
         windowId,
         output: join(dir, 'raw.mp4'),
         fps,
-        crf: config.crf ?? 19,
+        crf,
+        preset: quality.backend === 'software' ? 'ultrafast' : undefined,
         cursor: config.cursor ?? true,
       });
       recording = true;

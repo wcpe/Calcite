@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { evidenceMode, record, validateTrial } from './capture.mjs';
 import { parsePlan } from './plan.mjs';
 import { serverLog } from './server-log.mjs';
+import { defaults } from './quality.mjs';
 
 async function sha(file) {
   const hash = createHash('sha256');
@@ -42,11 +43,26 @@ async function main() {
   for (const row of c.trials) validateTrial(row, ids);
   for (const [key, min, max] of [
     ['fps', 5, 60],
+    ['minGameFps', 1, 120],
+    ['softwareThreads', 1, 32],
+    ['maxFps', 5, 260],
     ['crf', 0, 51],
     ['sampleMs', 15, 1000],
   ]) {
     if (c[key] !== undefined && (!Number.isInteger(c[key]) || c[key] < min || c[key] > max)) throw Error(key + ' 参数超出范围');
   }
+  if (
+    c.windowSize !== undefined &&
+    !(
+      Array.isArray(c.windowSize) &&
+      c.windowSize.length === 2 &&
+      c.windowSize.every((n, i) => Number.isInteger(n) && n % 2 === 0 && n >= (i ? 240 : 320) && n <= (i ? 2160 : 3840))
+    )
+  )
+    throw Error('windowSize 需要偶数宽高 [320–3840, 240–2160]');
+  if (c.minGameFps > (c.maxFps ?? 60)) throw Error('minGameFps 不能超过游戏帧率上限');
+  if (c.memory !== undefined && (typeof c.memory !== 'string' || !/^[1-9]\d*[mMgG]$/.test(c.memory)))
+    throw Error('memory 需要带 M 或 G 的内存大小');
   if (c.readback !== undefined && typeof c.readback !== 'boolean') throw Error('readback 必须是布尔值');
   if (existsSync(c.out)) throw Error('输出目录已存在，请换用新目录');
   if (!existsSync(dirname(c.out))) throw Error('请先创建验收输出的父目录');
@@ -71,10 +87,21 @@ async function main() {
       throw Error('缺少采集依赖或无法运行 ' + (bin === 'which' ? arg : bin));
     }
   }
-  console.log(JSON.stringify({ local, trials: ids.size, evidence, modCount: Object.keys(mods).length }));
+  console.log(
+    JSON.stringify({
+      local,
+      trials: ids.size,
+      evidence,
+      modCount: Object.keys(mods).length,
+      recording:
+        evidence === 'screenshots' ? undefined : { fps: c.fps ?? defaults.fps, crf: c.crf ?? defaults.crf, minGameFps: c.minGameFps },
+    }),
+  );
   if (flag === '--check') return;
   // Always allocate a private Xvfb, even if the caller is already using a display.
   delete process.env.CALCITE_DISPLAY_KIND;
+  // 未实测最合适的 llvmpipe 并行度时，保留 Mesa 或环境原有的调度策略。
+  if (c.softwareThreads) process.env.LP_NUM_THREADS = String(c.softwareThreads);
   const { Client } = await import(pathToFileURL(resolve(sdk)));
   const bot = new Client({
     name: c.instance,
@@ -85,6 +112,7 @@ async function main() {
     account: { type: 'offline', username: c.player },
     mods: c.mods,
     render: 'always',
+    memory: c.memory,
     // X11 input needs a mapped window inside that display. Background mode hides GLFW.
     background: false,
     reconnect: false,
@@ -96,8 +124,23 @@ async function main() {
   });
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: false });
   async function gate(word, msg) {
-    const value = await rl.question(msg + '  [' + word + ']\n', { signal: AbortSignal.timeout(180000) });
-    if (value.trim() !== word) throw Error('本次流程已停止');
+    for (;;) {
+      const value = (await rl.question(msg + '  [' + word + '，输入 status 核对现场]\n', { signal: AbortSignal.timeout(180000) })).trim();
+      if (value === word) return;
+      if (value !== 'status') throw Error('本次流程已停止');
+      const { player, fps, screen } = await bot.state();
+      const inv = await bot.inventory();
+      console.log(
+        JSON.stringify({
+          mode: player?.gameMode,
+          dimension: player?.dimension,
+          screen,
+          fps,
+          slot: inv.selected,
+          hand: inv.items.find((x) => x.slot === inv.selected)?.name,
+        }),
+      );
+    }
   }
   let display;
   const xdo = (...args) =>
@@ -112,6 +155,20 @@ async function main() {
       if (hash !== (await sha(join(bot.gameDir, 'mods', name)))) throw Error('实例中的模组哈希不一致 ' + name);
     const windowId = xdo('getwindowfocus');
     const title = xdo('getwindowname', windowId);
+    const size = () => {
+      const box = xdo('getwindowgeometry', '--shell', windowId);
+      return ['WIDTH', 'HEIGHT'].map((k) => Number(box.match(new RegExp('^' + k + '=(\\d+)$', 'm'))?.[1]));
+    };
+    const resize = (w, h) => {
+      const [width, height] = size();
+      if (w === width && h === height) return false;
+      xdo('windowsize', '--sync', windowId, String(w), String(h));
+      const [actualW, actualH] = size();
+      if (w !== actualW || h !== actualH) throw Error('窗口尺寸与请求不符');
+      console.log('采集窗口', w, h);
+      return true;
+    };
+    if (c.windowSize) resize(...c.windowSize);
     console.log(JSON.stringify({ display, windowId, title }));
     await gate('begin', '请核实目标世界和资源包，记录原始状态，准备并确认目标模式与窗口');
     if (!title || xdo('getwindowname', windowId) !== (c.windowTitle ?? title) || xdo('getwindowfocus') !== windowId)
@@ -139,7 +196,15 @@ async function main() {
         await trial(row);
       }
     };
-    const metadata = { target: c.target, local, version: c.version, loader: c.loader, resourcePack: c.resourcePack, mods };
+    const metadata = {
+      target: c.target,
+      local,
+      version: c.version,
+      loader: c.loader,
+      resourcePack: c.resourcePack,
+      mods,
+      softwareThreads: bot.status().gpu?.backend === 'software' ? Number(process.env.LP_NUM_THREADS) || undefined : undefined,
+    };
     await record(
       bot,
       {
@@ -150,9 +215,19 @@ async function main() {
         subtitle: c.subtitle,
         summary: c.summary,
         mode: c.mode,
+        resize:
+          !c.windowSize && bot.status().gpu?.backend === 'software' && !c.trials.some((t) => t.allowScreen)
+            ? () => {
+                const [w, h] = size();
+                const height = Math.round((854 * h) / w / 2) * 2;
+                if (w <= 960 || height < 360 || height > 720) return false;
+                return resize(854, height);
+              }
+            : undefined,
         evidence,
         allowScreen: c.trials?.[0]?.allowScreen === true,
         fps: c.fps,
+        minGameFps: c.minGameFps,
         crf: c.crf,
         cursor: c.cursor ?? !c.trials.some((row) => row.steps.some((step) => step.move || String(step).startsWith('+mouse'))),
         sampleMs: c.sampleMs,

@@ -7,7 +7,7 @@ import { copyFile, lstat, mkdir, readFile, realpath, stat, writeFile } from 'nod
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yazl from 'yazl';
-import { fitCard, reportMedia } from './media.mjs';
+import { cardParts, reportMedia, videoInfo } from './media.mjs';
 import { parsePlan } from './plan.mjs';
 
 const template = new URL('./review.html', import.meta.url);
@@ -31,26 +31,6 @@ async function source(root, name) {
   const rel = relative(root, await realpath(path));
   valid(!isAbsolute(rel) && !rel.startsWith('..') && (await lstat(path)).isFile(), '素材路径越界或不是普通文件');
   return path;
-}
-function probe(path) {
-  const args = [
-    '-v',
-    'error',
-    '-protocol_whitelist',
-    'file',
-    '-f',
-    'mov',
-    '-select_streams',
-    'v:0',
-    '-show_entries',
-    'stream=duration',
-    '-of',
-    'json',
-    path,
-  ];
-  const ms = Math.round(1000 * Number(JSON.parse(execFileSync('ffprobe', args)).streams[0]?.duration));
-  valid(time(ms) && ms > 0, '没有读到有效的视频时长');
-  return ms;
 }
 async function pack(dir, names) {
   const zip = new yazl.ZipFile();
@@ -184,6 +164,7 @@ async function card(page, view, out) {
     summary: view.summary,
     compact: true,
     durationMs: view.durationMs,
+    lowFps: view.trials.some((t) => t.gameFps?.status === 'low'),
     video: view.video,
     trials: [],
   };
@@ -195,34 +176,45 @@ async function card(page, view, out) {
     if (!view.video) for (const f of t.frames) frames.push({ file: f.file, name: f.file, phase: f.phase, atMs: f.atMs });
     source.trials.push({ label, startMs, endMs, verdict, note, checks, cues, frames });
   }
-  const copy = await fitCard(out, source, 12 * 1024 * 1024, view.media);
-  valid(copy, '卡片超过 12 MiB，请按步骤分段交付或使用完整报告');
-  const payload = JSON.stringify(copy);
-  const id = createHash('sha256').update(payload).digest('hex');
+  const manifest = { original: view.videoInfo, host: [], inline: [] };
   const dir = join(resolvePaths().home, 'review-cards');
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const path = join(dir, id + '.json');
-  try {
-    await writeFile(path, payload, { flag: 'wx', mode: 0o600 });
-  } catch (e) {
-    if (e.code !== 'EEXIST' || !(await lstat(path)).isFile() || (await digest(path)) !== id) throw e;
-  }
-  const html = fillPage(page, copy);
-  await writeFile(join(out, 'card.html'), html);
-  console.log('reviewId ' + id);
-  const limit = 1_000_000;
-  let inline = inlinePage(page, html);
-  if (Buffer.byteLength(inline) >= limit) {
-    const available = limit - (Buffer.byteLength(inline) - Buffer.byteLength(payload)) - 1;
+  const limit = 1_000_000 - Buffer.byteLength(inlinePage(page, fillPage(page, {}))) - 1;
+  for (const kind of ['host', 'inline']) {
+    const host = kind === 'host',
+      list = manifest[kind];
     try {
-      const preview = await fitCard(out, source, available, view.media);
-      if (preview) inline = inlinePage(page, fillPage(page, preview));
+      for await (const { result, startMs, endMs } of cardParts(out, source, host ? 12 * 1024 ** 2 : limit, view.media, view.videoInfo)) {
+        const file = (host ? 'card' : 'inline') + (list.length ? '-' + (list.length + 1) : '') + '.html';
+        const html = fillPage(page, result);
+        const item = { file, startMs, endMs, preview: !!result.preview, video: result.videoInfo };
+        if (host) {
+          const payload = JSON.stringify(result);
+          const id = createHash('sha256').update(payload).digest('hex');
+          const path = join(dir, id + '.json');
+          try {
+            await writeFile(path, payload, { flag: 'wx', mode: 0o600 });
+          } catch (e) {
+            if (e.code !== 'EEXIST' || !(await lstat(path)).isFile() || (await digest(path)) !== id) throw e;
+          }
+          await writeFile(join(out, file), html);
+          item.reviewId = id;
+          console.log('reviewId ' + id);
+        } else {
+          const fragment = inlinePage(page, html);
+          valid(Buffer.byteLength(fragment) < 1_000_000, '内联卡片超限');
+          await writeFile(join(out, file), fragment);
+        }
+        list.push(item);
+      }
     } catch (err) {
-      console.warn('内联预览压缩失败：' + err.message);
+      if (host) throw err;
+      list.length = 0;
+      console.warn('内联预览不完整，请使用完整报告。' + err.message);
     }
   }
-  if (Buffer.byteLength(inline) < limit) await writeFile(join(out, 'inline.html'), inline);
-  else console.warn('内联预览超过 1 MB，请按步骤分段交付或使用 card.html。');
+  await writeFile(join(out, 'cards.json'), JSON.stringify(manifest, null, 2));
+  console.log('cards.json · 宿主 ' + manifest.host.length + ' 段 · 内联 ' + manifest.inline.length + ' 段，按清单顺序展示');
 }
 
 function inlinePage(page, html) {
@@ -254,7 +246,8 @@ async function render(input, opts) {
   valid(['video', 'screenshots', 'both'].includes(mode), '不支持的证据类型');
   valid(movie || mode === 'screenshots', '独立截图没有原片，不能转为录像');
   const video = movie ? await source(root, movie) : null;
-  const duration = timeline(run, notes, video ? probe(video) : 0, recorded);
+  const original = video ? videoInfo(video) : undefined;
+  const duration = timeline(run, notes, original?.durationMs ?? 0, recorded);
   if (!recorded && !movie)
     valid(
       run.trials.every((t) => Array.isArray(t.screenshots) && t.screenshots.length),
@@ -292,7 +285,7 @@ async function render(input, opts) {
         'review.mp4',
       );
       const file = join(out, 'review.mp4');
-      valid(Math.abs(probe(file) - duration) <= 150, '成片时长发生偏移');
+      valid(Math.abs(videoInfo(file).durationMs - duration) <= 150, '成片时长发生偏移');
       run.reviewSHA256 = await digest(file);
       files.push('review.mp4');
     }
@@ -347,12 +340,14 @@ async function render(input, opts) {
     title: run.title,
     compact: run.compact === true,
     summary: run.summary ?? run.subtitle,
+    videoInfo: run.reviewSHA256 ? original : undefined,
     video: run.reviewSHA256 ? 'review.mp4' : null,
     durationMs: run.durationMs,
     gaps: run.gaps,
     evidence: true,
+    lowFps: run.trials.some((t) => t.gameFps?.status === 'low'),
     media: await reportMedia(out, files),
-    trials: run.trials.map(({ label, startMs, endMs, checks, verdict, note, detail, inputs, frames, fps, metrics, cues }) => ({
+    trials: run.trials.map(({ label, startMs, endMs, checks, verdict, note, detail, inputs, frames, fps, gameFps, metrics, cues }) => ({
       label,
       startMs,
       endMs,
@@ -364,6 +359,7 @@ async function render(input, opts) {
       inputs,
       cues,
       fps,
+      gameFps,
       metrics,
     })),
   };
@@ -415,7 +411,7 @@ async function importRun(opts) {
     gaps,
     trials,
   };
-  timeline(run, {}, probe(resolve(opts.video)), true);
+  timeline(run, {}, videoInfo(resolve(opts.video)).durationMs, true);
   await mkdir(dirname(resolve(opts.out)), { recursive: true });
   await mkdir(opts.out);
   await copyFile(opts.video, join(opts.out, 'raw.mp4'));

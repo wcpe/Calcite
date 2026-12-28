@@ -144,7 +144,7 @@ export function registerObserveTools({ server, manager }: ToolContext): void {
           .min(0)
           .max(51)
           .optional()
-          .describe('Quality 0-51, lower is sharper (mapped to VideoToolbox -q:v on macOS; default 20)'),
+          .describe('Quality 0-51, lower is sharper (mapped to VideoToolbox -q:v on macOS; default 18)'),
         backend: recordBackend,
         clock: recordClock,
         codec: recordCodec,
@@ -186,7 +186,7 @@ export function registerObserveTools({ server, manager }: ToolContext): void {
         durationSeconds: z.number().positive().max(300).describe('Clip duration in seconds (up to 300)'),
         output: z.string().optional().describe('Output MP4 path (defaults to <gameDir>/recordings/calcite-<ts>.mp4)'),
         fps: z.number().int().min(1).max(120).optional().describe('Target frames per second (default 30)'),
-        crf: z.number().int().min(0).max(51).optional().describe('Quality 0-51, lower is sharper (default 20)'),
+        crf: z.number().int().min(0).max(51).optional().describe('Quality 0-51, lower is sharper (default 18)'),
         backend: recordBackend,
         clock: recordClock,
         codec: recordCodec,

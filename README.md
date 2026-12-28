@@ -119,7 +119,7 @@ Calcite 发布包内包含五个通用技能。`calcite skills list` 列出技�
 
 ### 可视化验收
 
-向 Codex 提出“用 Calcite 真机验收”时，技能默认录屏并保存每段前、中、后的关键帧。复核画面与读数后，优先在当前对话展示验收卡片。宿主无法显示时，改用 `inline.html` 内联回放。可以指定只截图、只录屏或只在本地保存。普通查询不会触发录制。
+向 Codex 提出“用 Calcite 真机验收”时，技能默认录屏并保存每段前、中、后的关键帧。复核画面与读数后，优先在当前对话展示验收卡片。宿主无法显示时，按 `cards.json` 中的 `inline` 顺序回放所有片段。可以指定只截图、只录屏或只在本地保存。普通查询不会触发录制。
 
 命令行直接运行 `visual render` 只做本地预览。媒体合计不超过 64 MiB 时，`index.html` 可单独播放。较大的报告请保留整个目录。原始读数始终保存在同目录的 `evidence.json` 中。
 
@@ -135,7 +135,9 @@ calcite visual render review.yaml --out preview
 
 打开 `preview/index.html`。点击检查项跳转，播放时跟随当前片段。按 [复核说明](skills/calcite-visual-acceptance/references/evidence.md) 检查画面和数据后，可用新的输出目录加 `--pack` 打包。
 
-点击时间轴或检查项跳转，可在全片、当前步骤和自选 A–B 范围内循环、变速和暂停。视频可标记鼠标焦点和步骤提示。倍率菜单可选自动聚焦或固定放大。点下载图标默认合成带鼠标、点击、步骤提示和缩放的视频，点旁边的箭头可另存原片。压缩预览只提供预览画质。确认允许展示素材后，用 `calcite visual render review.yaml --out share --card` 生成独立卡片。将输出的 `reviewId` 传给同一运行库的 MCP 工具 `show_visual_review` 可在支持的宿主中展示，点击封面优先打开宿主弹窗，缺少接口时在卡片内播放。详见 [播放与卡片交付](skills/calcite-visual-acceptance/references/evidence.md#播放与卡片交付)。
+点击时间轴或检查项跳转，可在全片、当前步骤和自选 A–B 范围内循环、变速和暂停。视频可标记鼠标焦点和步骤提示。倍率菜单可选自动聚焦或固定放大。点下载图标默认合成带鼠标、点击、步骤提示和缩放的视频，点旁边的箭头可另存原片。压缩预览只提供预览画质。确认允许展示素材后，用 `calcite visual render review.yaml --out share --card` 生成独立卡片。按顺序将每段的 `reviewId` 传给同一运行库的 MCP 工具 `show_visual_review` 可在支持的宿主中展示，点击封面优先打开宿主弹窗，缺少接口时在卡片内播放。详见 [播放与卡片交付](skills/calcite-visual-acceptance/references/evidence.md#播放与卡片交付)。
+
+录制默认 30 FPS、CRF 18。动作测试可在 YAML 设置 `minGameFps: 24`，录制前实测不足则停止。低帧时检查 `run.json` 中的 `quality` 和各段 `gameFps`。新版本 `visual render --card` 保留原片和源帧率，容量不足时按步骤拆分预览。按 `cards.json` 的 `host` 或 `inline` 数组顺序使用生成的卡片，完整时间轴见 `index.html`。无需自行转码。
 
 需要真机采集时，按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 确认实例空闲且允许创建测试存档。示例仅观察，按需编排 `trials`、`steps` 和 `checks`。支持 `screenshots`、`video`、`both`。
 
