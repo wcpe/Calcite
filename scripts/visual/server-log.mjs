@@ -36,7 +36,7 @@ export function serverLog({ path, player, uuid, sendCommand, timeoutMs = 1800 })
         .filter((s) => s.includes(' ' + player + ' has the following entity data: '))
         .map((s) => re.exec(s.split(' has the following entity data: ').at(-1)))
         .filter(Boolean);
-      if (hits.length > 1) throw Error('读回位置或飞行状态不唯一');
+      if (hits.length > 1) throw Error('服务端读数不唯一');
       if (hits.length === 1) {
         evidence.push(new Date().toISOString() + ' ' + field + ' ' + hits[0][0]);
         return hits[0][1];
@@ -60,17 +60,15 @@ export function serverLog({ path, player, uuid, sendCommand, timeoutMs = 1800 })
       for (const line of rows) {
         if (!actor.test(line)) continue;
         const start = line.match(/\baction=([a-zA-Z0-9_.:-]+)\s+started=true\b/);
-        const rejected = line.match(/\bentry=dodge\b.*\bNoMatch\b/);
+        const entry = line.match(/\bentry=([a-zA-Z0-9_.:-]+)\b.*?\b(NoMatch|Triggered)\b/);
         // 原始行可能同时包含其他玩家、地址和聊天内容。只提取判读需要的字段。
         if (start) {
           starts.push(start[1]);
           evidence.push('action=' + start[1] + ' started=true');
         }
-        if (rejected) {
-          misses.push('NoMatch');
-          evidence.push('entry=dodge NoMatch');
-        } else if (/\bentry=dodge\b.*\bTriggered\b/.test(line)) {
-          evidence.push('entry=dodge Triggered');
+        if (entry) {
+          if (entry[2] === 'NoMatch') misses.push(entry[2]);
+          evidence.push('entry=' + entry[1] + ' ' + entry[2]);
         }
       }
       const result = { evidence };

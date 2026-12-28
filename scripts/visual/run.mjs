@@ -8,7 +8,6 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { evidenceMode, record, validateTrial } from './capture.mjs';
-import { flight, dodge } from './movement.mjs';
 import { parsePlan } from './plan.mjs';
 import { serverLog } from './server-log.mjs';
 
@@ -37,27 +36,10 @@ async function main() {
   if (c.mods?.length && !c.loader) throw Error('模组需要指定 loader');
   if (c.cursor !== undefined && typeof c.cursor !== 'boolean') throw Error('cursor 必须是布尔值');
   if (!/^[a-zA-Z0-9_-]+$/.test(c.instance) || !/^[a-zA-Z0-9_]{1,16}$/.test(c.player)) throw Error('实例名或离线角色名不合法');
-  if (!['flight', 'dodge'].includes(c.scenario) && !Array.isArray(c.trials)) throw Error('指定 flight、dodge 或 trials 数组');
-  if (c.scenario === 'dodge' && !(c.origin?.length === 3 && c.origin.every(Number.isFinite)))
-    throw Error('对照场景需要已核实的 origin 三维坐标');
-  if (c.scenario !== undefined && (!['flight', 'dodge'].includes(c.scenario) || c.trials !== undefined))
-    throw Error('请选择一种内置场景或 trials');
-  const scenarioFor = (reset) => {
-    if (c.scenario === 'flight') return flight(c.params);
-    if (c.scenario === 'dodge') return dodge({ ...c.params, reset });
-    return async ({ trial }) => {
-      for (const row of c.trials) await trial(row);
-    };
-  };
+  if (c.scenario !== undefined) throw Error('请将场景写成 trials 数组，逐项指定操作和检查项');
+  if (!Array.isArray(c.trials) || !c.trials.length) throw Error('trials 至少需要一个场景');
   const ids = new Set();
-  await scenarioFor(async () => {})({
-    gap: async () => {},
-    trial: async (row) => {
-      validateTrial(row, ids);
-      return { history: [[0, 0, 0, 0, 0, 0, 0, 0]] };
-    },
-  });
-  if (!ids.size) throw Error('至少需要一个场景');
+  for (const row of c.trials) validateTrial(row, ids);
   for (const [key, min, max] of [
     ['fps', 5, 60],
     ['crf', 0, 51],
@@ -89,7 +71,7 @@ async function main() {
       throw Error('缺少采集依赖或无法运行 ' + (bin === 'which' ? arg : bin));
     }
   }
-  console.log(JSON.stringify({ local, scenario: c.scenario, trials: ids.size, evidence, modCount: Object.keys(mods).length }));
+  console.log(JSON.stringify({ local, trials: ids.size, evidence, modCount: Object.keys(mods).length }));
   if (flag === '--check') return;
   // Always allocate a private Xvfb, even if the caller is already using a display.
   delete process.env.CALCITE_DISPLAY_KIND;
@@ -151,12 +133,12 @@ async function main() {
           sendCommand: c.readback ? async (command) => console.log('SERVER_READ ' + command) : undefined,
         })
       : {};
-    const reset = async () => {
-      await gate('ready', '复位到已授权的起点，等待落地并确认朝向与冷却');
-      const p = (await bot.state()).player;
-      if (!p?.onGround || ![p.x, p.y, p.z].every((n, i) => Math.abs(n - c.origin[i]) < 0.1)) throw Error('尚未回到同一起点或未着地');
+    const scenario = async ({ trial, gap }) => {
+      for (const row of c.trials) {
+        if (row.pauseBefore) await gap(row.pauseBefore, () => gate('ready', row.pauseBefore));
+        await trial(row);
+      }
     };
-    const scenario = scenarioFor(reset);
     const metadata = { target: c.target, local, version: c.version, loader: c.loader, resourcePack: c.resourcePack, mods };
     await record(
       bot,
@@ -166,6 +148,7 @@ async function main() {
         player: c.player,
         title: c.title,
         subtitle: c.subtitle,
+        summary: c.summary,
         mode: c.mode,
         evidence,
         allowScreen: c.trials?.[0]?.allowScreen === true,

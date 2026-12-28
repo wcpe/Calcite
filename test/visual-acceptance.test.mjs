@@ -9,13 +9,11 @@ import { listSkills, readSkill, installSkills } from '../dist/skills.js';
 import { parsePlan } from '../scripts/visual/plan.mjs';
 import { evidenceMode, validateTrial } from '../scripts/visual/capture.mjs';
 import { serverLog } from '../scripts/visual/server-log.mjs';
-import { flight, dodge } from '../scripts/visual/movement.mjs';
+import { zipEntries } from '../dist/zip.js';
 import { tempDir } from './helpers.mjs';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const visual = (...args) => spawnSync(process.execPath, [cli, 'visual', ...args], { encoding: 'utf8', timeout: 15000 });
-const python = process.platform === 'win32' ? 'python' : 'python3';
-const canRender = spawnSync(python, ['-c', 'import hashlib; assert hasattr(hashlib, "file_digest")']).status === 0;
 
 test('visual skill can be discovered, read and installed independently of the plugin', async (t) => {
   const root = await tempDir(t, 'visual-skill-');
@@ -34,7 +32,10 @@ test('visual skill can be discovered, read and installed independently of the pl
   assert.equal(plan.out, 'visual-run');
   const ids = new Set();
   for (const row of plan.trials) validateTrial(row, ids);
-  assert.deepEqual([...ids], ['jump', 'open', 'close']);
+  assert.deepEqual([...ids], ['initial']);
+  assert.deepEqual(plan.trials[0].steps, []);
+  const review = await readSkill(name + '/assets/review.yaml');
+  assert.deepEqual(parsePlan(review.path, review.content), JSON.parse((await readSkill(name + '/assets/review.json')).content));
   assert.equal(await readFile(join(root, '.agents', 'skills', name, sample.path), 'utf8'), sample.content);
   assert.equal(await readFile(join(root, '.agents', 'skills', name, json.path), 'utf8'), json.content);
   assert.match(visual('--help').stdout, /render/);
@@ -115,7 +116,7 @@ test('preflight rejects conflicting plans and unbalanced inputs before opening a
   for (const [extra, pattern] of [
     [{ trials: [] }, /至少需要/],
     [{ trials: [trial, trial] }, /重复/],
-    [{ trials: [trial], scenario: 'flight' }, /请选择/],
+    [{ trials: [trial], scenario: 'legacy' }, /trials/],
   ]) {
     await writeFile(file, JSON.stringify({ ...plan, ...extra }));
     const result = visual('check', file);
@@ -125,83 +126,139 @@ test('preflight rejects conflicting plans and unbalanced inputs before opening a
   assert.deepEqual(await readdir(root), ['plan.json']);
 });
 
-test('movement scenarios stop on failed lift and reset before every dodge control', async () => {
-  const calls = [];
-  const trial = async (t) => {
-    calls.push(t.id);
-    return { history: [[0, 0, 0, 0, 0, 0, 0, 1]] };
-  };
-  await flight()({ trial });
-  assert.deepEqual(calls, ['takeoff']);
-  await dodge({ reset: async () => calls.push('reset') })({ trial, gap: async (_, reset) => reset() });
-  assert.deepEqual(
-    calls.slice(1),
-    ['solo', 'jump', 'default', 'walk', 'forward'].flatMap((id) => ['reset', id]),
-  );
+test('capture accepts arbitrary checks without pre-filling results or requiring input', () => {
+  const t = { id: 'status', label: '状态', steps: [], checks: ['内容完整'], pauseBefore: '确认视图' };
+  validateTrial(t, new Set());
+  assert.throws(() => validateTrial({ ...t, checks: [{ label: '内容完整', verdict: '通过' }] }, new Set()), /检查项/);
+  assert.throws(() => validateTrial({ ...t, pauseBefore: true }, new Set()), /pauseBefore/);
 });
 
 test('server readback filters previous events and other players, and keeps ambiguous evidence', async (t) => {
   const path = join(await tempDir(t, 'visual-log-'), 'server.log');
   const uuid = '12345678-1111-2222-3333-0123456789ab';
-  const line = '[ACT] actor=' + uuid + ' action=dodge_back started=true observer=AnotherPlayer\n';
+  const line = '[ACT] actor=' + uuid + ' action=custom_rule started=true observer=AnotherPlayer\n';
   await writeFile(path, line);
   const log = serverLog({ path, uuid, player: 'Tester' });
   const row = { id: 'test' };
   await log.beforeTrial(row);
   await appendFile(path, line.replace(uuid, 'other') + line);
   const result = await log.observe(row);
-  assert.equal(result.action, 'dodge_back');
-  assert.deepEqual(result.evidence, ['action=dodge_back started=true']);
+  assert.equal(result.action, 'custom_rule');
+  assert.deepEqual(result.evidence, ['action=custom_rule started=true']);
   await log.beforeTrial(row);
-  await appendFile(path, '[RULE] actor=' + uuid.toUpperCase() + ' entry=dodge context=AnotherPlayer NoMatch\n');
-  assert.deepEqual(await log.observe(row), { action: 'NoMatch', evidence: ['entry=dodge NoMatch'] });
+  await appendFile(path, '[RULE] actor=' + uuid.toUpperCase() + ' entry=custom_rule context=AnotherPlayer NoMatch\n');
+  assert.deepEqual(await log.observe(row), { action: 'NoMatch', evidence: ['entry=custom_rule NoMatch'] });
   await log.beforeTrial(row);
   await appendFile(path, line + line);
   assert.equal((await log.observe(row)).action, undefined);
 });
 
-test(
-  'native screenshots produce a self-contained report without a movie, fabricated verdict or overwritten evidence',
-  { skip: !canRender },
-  async (t) => {
-    const dir = await tempDir(t, 'visual-images-');
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAgMBgNcbxlEAAAAASUVORK5CYII=', 'base64');
-    const images = ['before', 'during', 'after'].map((phase, i) => ({ phase, requestedMs: 200 * i, receivedMs: 200 * i + 5 }));
-    for (const { phase } of images) await writeFile(join(dir, 'open-' + phase + '.png'), png);
-    const run = {
-      title: '界面测试 <script>alert(1)</script>',
-      evidence: 'screenshots',
-      trials: [
-        {
-          id: 'open',
-          label: 'Inventory',
-          startMs: 100,
-          endMs: 380,
-          images,
-          history: [
-            [0, 1, 2, 3, 0, 0, 0, 1],
-            [280, 2, 2, 3, 0, 0, 0, 1],
-          ],
-        },
-      ],
-    };
-    const target = join(dir, 'report');
-    const file = join(dir, 'run.json');
-    await writeFile(file, JSON.stringify(run));
-    const result = visual('render', dir, '--out', target, '--pack');
+test('native screenshots produce a self-contained report without a movie, fabricated verdict or overwritten evidence', async (t) => {
+  const dir = await tempDir(t, 'visual-images-');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAgMBgNcbxlEAAAAASUVORK5CYII=', 'base64');
+  const images = ['before', 'during', 'after'].map((phase, i) => ({ phase, requestedMs: 200 * i, receivedMs: 200 * i + 5 }));
+  for (const { phase } of images) await writeFile(join(dir, 'open-' + phase + '.png'), png);
+  const run = {
+    title: '界面测试 <script>alert(1)</script>',
+    evidence: 'screenshots',
+    trials: [
+      {
+        id: 'open',
+        label: 'Inventory',
+        startMs: 100,
+        endMs: 380,
+        images,
+        history: [
+          [0, 1, 2, 3, 0, 0, 0, 1],
+          [280, 2, 2, 3, 0, 0, 0, 1],
+        ],
+      },
+    ],
+  };
+  const target = join(dir, 'report');
+  const file = join(dir, 'run.json');
+  await writeFile(file, JSON.stringify(run));
+  const result = visual('render', dir, '--out', target, '--pack');
+  assert.equal(result.status, 0, result.stderr);
+  const files = await readdir(target);
+  assert.ok(files.includes('evidence.zip') && !files.includes('review.mp4'));
+  const evidence = JSON.parse(await readFile(join(target, 'evidence.json'), 'utf8'));
+  assert.equal(evidence.trials[0].frames.length, 3);
+  assert.deepEqual((await zipEntries(join(target, 'evidence.zip'))).sort(), [
+    'evidence.json',
+    'index.html',
+    'open-after.png',
+    'open-before.png',
+    'open-during.png',
+  ]);
+  assert.deepEqual(evidence.trials[0].metrics.deltaXYZ, [1, 0, 0]);
+  const html = await readFile(join(target, 'index.html'), 'utf8');
+  assert.match(html, /待核对/);
+  assert.ok(html.includes('界面测试'));
+  assert.doesNotMatch(html, /<script>|<video/);
+  assert.equal(visual('render', dir, '--out', target).status, 1);
+  assert.equal(visual('render', dir, '--out', join(dir, 'invalid'), '--evidence', 'video').status, 1);
+  await writeFile(file, JSON.stringify({ ...run, incomplete: true }));
+  assert.equal(visual('render', dir, '--out', join(dir, 'partial')).status, 1);
+});
+
+test('visual template writes an offline editor and refuses to replace existing files', async (t) => {
+  const root = await tempDir(t, 'editor-');
+  const out = join(root, 'review.html');
+  const result = visual('template', '--out', out);
+  assert.equal(result.status, 0, result.stderr);
+  const html = await readFile(out, 'utf8');
+  assert.match(html, /id="report">\s*null\s*<\/script>/);
+  assert.match(html, /在此分段/);
+  assert.doesNotMatch(html, /<script[^>]+src=|<link.*href=/);
+  assert.equal(visual('template', '--out', out).status, 1);
+  assert.equal(await readFile(out, 'utf8'), html);
+});
+
+test('standalone manifests work with local screenshots, user-defined checks and no game or trajectory', async (t) => {
+  const root = await tempDir(t, 'manifest-');
+  const image = 'a.png';
+  await writeFile(
+    join(root, image),
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAgMBgNcbxlEAAAAASUVORK5CYII=', 'base64'),
+  );
+  const trial = {
+    label: '阶段一',
+    screenshots: [image],
+    checks: ['等待确认', { label: '结果', verdict: '失败', note: '</script><script>alert(1)</script>' }],
+  };
+  const report = { title: '通用验收', summary: '自定义说明', trials: [trial] };
+  for (const ext of ['yaml', 'json']) {
+    const path = join(root, 'input.' + ext);
+    const out = join(root, 'view-' + ext);
+    await writeFile(path, ext === 'yaml' ? stringify(report) : JSON.stringify(report));
+    const result = visual('render', path, '--out', out);
     assert.equal(result.status, 0, result.stderr);
-    const files = await readdir(target);
-    assert.ok(files.includes('evidence.zip') && !files.includes('review.mp4'));
-    const evidence = JSON.parse(await readFile(join(target, 'evidence.json'), 'utf8'));
-    assert.equal(evidence.trials[0].frames.length, 3);
-    assert.deepEqual(evidence.trials[0].metrics.deltaXYZ, [1, 0, 0]);
-    const html = await readFile(join(target, 'index.html'), 'utf8');
-    assert.match(html, /待核对/);
-    assert.ok(html.includes('界面测试'));
-    assert.doesNotMatch(html, /<script>|<video/);
-    assert.equal(visual('render', dir, '--out', target).status, 1);
-    assert.equal(visual('render', dir, '--out', join(dir, 'invalid'), '--evidence', 'video').status, 1);
-    await writeFile(file, JSON.stringify({ ...run, incomplete: true }));
-    assert.equal(visual('render', dir, '--out', join(dir, 'partial')).status, 1);
-  },
-);
+    const html = await readFile(join(out, 'index.html'), 'utf8');
+    assert.doesNotMatch(html, /<script>alert/);
+    const view = JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]);
+    assert.equal(view.summary, report.summary);
+    assert.deepEqual(view.trials[0].checks, [{ label: '等待确认' }, trial.checks[1]]);
+    assert.equal(view.trials[0].metrics, undefined);
+    assert.deepEqual(await readFile(join(out, view.trials[0].frames[0].file)), await readFile(join(root, image)));
+  }
+});
+test('rejects ambiguous verdicts, invalid timing, missing media and path traversal', async (t) => {
+  const root = await tempDir(t, 'invalid-report-');
+  const path = join(root, 'review.yml');
+  const row = { label: '状态', startMs: 0, endMs: 200 };
+  for (const [i, [trials, pattern]] of [
+    [[{ ...row, checks: [{ label: 'a', verdict: '默认通过' }] }], /结论/],
+    [[{ ...row, checks: ['a'], verdict: '通过' }], /逐项/],
+    [[{ ...row, checks: [{ label: 'a', atMs: 200 }] }], /时刻/],
+    [[row, row], /重叠/],
+    [[row], /本地截图/],
+    [[{ ...row, screenshots: ['../secret.png'] }], /相对路径/],
+    [[{ ...row, screenshots: ['https://example.invalid/test.png'] }], /相对路径/],
+  ].entries()) {
+    await writeFile(path, stringify({ title: '验收', trials }));
+    const result = visual('render', path, '--out', join(root, 'case-' + i));
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, pattern);
+  }
+});

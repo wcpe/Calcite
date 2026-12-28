@@ -12,13 +12,13 @@
 
 ### 计划格式
 
-新计划推荐使用 YAML 1.2（`.yaml` 或 `.yml`），也支持严格 JSON（`.json`）。通过文件扩展名选择解析器。`check` 和 `record` 使用相同的字段、默认值和校验规则。单个文件只放一个计划，顶层为对象。运行记录 `run.json`、复核附注 `notes.json` 和结果 `evidence.json` 继续使用 JSON。
+新计划推荐使用 YAML 1.2（`.yaml` 或 `.yml`），也支持严格 JSON（`.json`）。通过文件扩展名选择解析器。`check` 和 `record` 使用相同的字段、默认值和校验规则。单个文件只放一个计划，顶层为对象。运行记录 `run.json` 和结果 `evidence.json` 使用 JSON。复核附注支持 YAML 和 JSON。
 
 在 YAML 中，给版本号、服务器地址和按键字符串加引号，特别是 `'+1'` 和 `'-1'` 这样的数字键。等待毫秒数写整数，开关用 `true` 和 `false`。缩进用空格，注释用 `#`。
 
 ### 单人世界
 
-在空目录中导出 [带注释的 YAML 示例](../assets/singleplayer.yaml)。预检只检查本地条件。确认实例名空闲、允许创建测试存档后再运行 `record`。示例按顺序执行跳跃、打开物品栏、返回游戏。首次启动可能需要下载游戏资源。
+在空目录中导出 [带注释的 YAML 示例](../assets/singleplayer.yaml)。预检只检查本地条件。确认实例名空闲、允许创建测试存档后再运行 `record`。示例只观察画面，不自动发送输入。首次启动可能需要下载游戏资源。
 
 ```bash
 calcite skills read calcite-visual-acceptance/assets/singleplayer.yaml > plan.yaml
@@ -45,24 +45,18 @@ mode: creative
 title: 物品栏与模型对照
 evidence: screenshots
 trials:
-  - id: open
-    label: 打开物品栏
-    steps: ['+e', 100, '-e']
-    allowScreen: true
-    settleMs: 800
-  - id: close
-    label: 关闭物品栏
-    steps: ['+Escape', 100, '-Escape']
-    allowScreen: true
-    settleMs: 800
+  - id: initial
+    label: 初始状态
+    steps: []
+    settleMs: 2000
+    checks: ['画面符合预期']
 ```
 
 - 单机验收时移除 `server`，改用 `world: { name: VisualDemo, create: true, gameMode: creative }`。只在隔离实例授权新建存档时设置 `create: true`，复用已有测试世界设置 `false`。单机可省略 `windowTitle`，在 `begin` 前人工核对提示的标题和焦点。禁止组合单机与服务器回读。
 - `mode` 是游戏模式。`target` 是报告中的目标标识，代理路由需独立核实。`mods` 是本地 JAR 路径数组，`loader` 采用本版 Calcite 的加载器格式。`resourcePack` 填最近一次资源重载的精确条目，如 `file/TestPack.zip`。记录资源包版本与实拍确认结果。
 - 按键前缀为按下 `+` 和释放 `-`，数字为等待毫秒。例 `["+mouse1", 120, "-mouse1"]`。默认发现 GUI 就停止，预期有界面才设 `allowScreen`。仅观察可用空数组。`shotMs` 是相对输入起点的目标时刻，直接截图记录请求及返回时间，精度受采样间隔和渲染影响。`settleMs` 默认 1600。
 - `fps` 录制默认 20，范围 5–60。`crf` 默认 19，范围 0–51，越低文件通常越大。`cursor` 控制光标。`maxFps` 控制游戏帧率上限，默认 60。`sampleMs` 默认 40，范围 15–1000。速度或着地读数缺失时停止。
-- 以 `scenario: flight` 替换整个 `trials` 字段即可依次测试双击起飞、W/S/A/D 和降落。`params` 支持 `press`、`interval`、`second`、`move`、`settle`，默认 120、125、150、400、1500 毫秒。起飞失败时余项未测。
-- `scenario: dodge` 另需 `origin: [x, y, z]` 实测起点，依次执行单按 Alt、跳、跳加 Alt、前进跳、前进跳加 Alt。`params.delay`、`overlap`、`tail`、`settle` 默认为 185、100、110、1640 毫秒，`alt` 默认 `Alt_L`。每次按要求复位，隔离方向、地形与冷却影响。
+- 自行定义 `trials`，每段使用唯一的 `id` 和 `label`。可选 `checks` 是检查项名称数组，只描述预期，采集阶段不填结果。需要人工核实时设置 `pauseBefore` 为提示文字，输入 `ready` 后继续。复核报告时使用附注记录实际结论。
 - 可选 `serverLog` 读取本机子服新增的英文日志，按玩家 UUID 关联兼容的动作日志，只保留匹配的动作和状态字段。`readback: true` 还需操作者通过已授权控制台执行 `SERVER_READ` 只读查询，等待新日志。缺少日志时在复核附注里补录脱敏后的可信回执。
 
 ```bash
@@ -71,4 +65,4 @@ calcite visual record plan.yaml
 calcite visual render visual-run --out preview
 ```
 
-预检不启动游戏，也不能确认真实服务状态。运行时使用交互终端，核对子服、焦点、角色状态和资源包后输入 `begin`。每次 `ready` 前核实落地、朝向和冷却，结束时先恢复并验证再输入 `done`。仅对提示出现的步骤作答。检查 `run.json` 中的 `incomplete`、覆盖场景、`screens` 界面变化和采样间隔，再做 [证据复核](evidence.md)。
+预检不启动游戏，也不能确认真实服务状态。运行时使用交互终端，核对子服、焦点、角色状态和资源包后输入 `begin`。每次 `ready` 前核实预期的起始条件，结束时先恢复并验证再输入 `done`。仅对提示出现的步骤作答。检查 `run.json` 中的 `incomplete`、覆盖场景、`screens` 界面变化和采样间隔，再做 [证据复核](evidence.md)。

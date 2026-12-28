@@ -33,10 +33,12 @@ function validate(steps) {
   check(!held.size && delay <= 60000, '存在未释放的按键或单段等待超时');
 }
 
-export function validateTrial({ id, label, steps, settleMs = 1600, shotMs, allowScreen = false }, ids) {
+export function validateTrial({ id, label, steps, settleMs = 1600, shotMs, allowScreen = false, checks = [], pauseBefore }, ids) {
   check(typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id) && !ids.has(id), '场景 ID 缺失、重复或无效');
   check(typeof label === 'string' && label.trim() && integer(settleMs, 100, 30000), '需要场景名称和有效的观察时长');
   check(typeof allowScreen === 'boolean', 'allowScreen 必须是布尔值');
+  check(Array.isArray(checks) && checks.every((item) => typeof item === 'string' && item.trim()), '采集计划的 checks 应为检查项名称列表');
+  check(pauseBefore === undefined || (typeof pauseBefore === 'string' && pauseBefore.trim()), 'pauseBefore 应为复核提示');
   validate(steps);
   const total = steps.reduce((n, step) => n + (typeof step === 'number' ? step : 0), settleMs);
   check(shotMs === undefined || integer(shotMs, 0, total - 1), 'shotMs 必须在本段观察时长内');
@@ -99,6 +101,7 @@ export async function record(bot, config, scenario) {
   const journal = {
     title,
     subtitle,
+    summary: config.summary,
     metadata,
     evidence,
     captureFps: video ? fps : undefined,
@@ -144,9 +147,9 @@ export async function record(bot, config, scenario) {
       running = false;
     }
   }
-  async function trial({ id, label, steps, settleMs = 1600, detail = '', allowScreen = false, shotMs }) {
+  async function trial({ id, label, steps, settleMs = 1600, detail = '', checks = [], allowScreen = false, shotMs }) {
     check(!running, '场景须串行执行');
-    validateTrial({ id, label, steps, settleMs, shotMs, allowScreen }, new Set(journal.trials.map((t) => t.id)));
+    validateTrial({ id, label, steps, settleMs, shotMs, allowScreen, checks }, new Set(journal.trials.map((t) => t.id)));
     running = true;
     const history = [],
       events = [],
@@ -223,6 +226,7 @@ export async function record(bot, config, scenario) {
         startMs,
         endMs,
         detail,
+        checks,
         shotMs,
         inputMs,
         settleMs,

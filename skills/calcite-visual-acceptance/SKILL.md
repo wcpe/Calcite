@@ -1,23 +1,23 @@
 ---
 name: calcite-visual-acceptance
-description: 用 Calcite 做 Minecraft Java 真机可视化验收。用户要截图对照、录屏、视频回放、动作参数、资源包验证或可分享的验收报告时使用。适合界面、模型、战斗、创造飞行和跳跃闪避，也能离线整理已有录像与轨迹。
+description: 通用可视化验收。用离线 HTML 模板编排本地视频或截图，按时间轴组织检查项、结论与依据。也可使用 Calcite 真机采集 Minecraft Java 画面，或复核已有采集目录。
 ---
 
 # Calcite 可视化验收
 
-先明确测试目标、用户允许的操作、预期结果和需要的证据。执行 `calcite visual --help` 确认当前版本。开发分支可把下文的 `calcite` 换成 `node /绝对路径/Calcite/dist/cli.js`。插件仓库可用 `node commands/calcite.mjs visual --help` 检查关联运行库。缺命令时报告版本和实际入口，避免自行全局安装。
+先核对范围、预期和现有证据。由用户的验收目标决定片段和检查项，避免提前填入结论。
 
-## 选择证据
+## 按素材选择入口
 
-| 目标 | 计划中的 evidence | 验收要点 |
-| --- | --- | --- |
-| 界面、模型、物品栏、静态状态 | `screenshots` | 操作前后直接采集客户端 PNG，可指定动作中截图。无需 FFmpeg |
-| 动作衔接、卡顿、切武器、回滚 | `video` | 连续录屏，核对按键时刻、运动轨迹与服端结果 |
-| 用户需要两种证据或未指定 | `both` | 从同一原片取操作前、动作中和观察结束三帧，保留带参数的视频 |
+- **手工编排**。执行 `calcite visual template --out review.html`，用浏览器打开空白模板。选择一段 MP4 或一组图片，填写标题和摘要，在时间轴上分段、添加检查项、定位画面。预览后可导出独立 HTML 或供命令行复用的 JSON。
+- **已有视频或截图**。按 [离线编排与交付](references/evidence.md) 编写 [review.yaml](assets/review.yaml) 或 [review.json](assets/review.json)，执行 `calcite visual render review.yaml --out preview`。素材和文件名以本轮为准，无需游戏数据。
+- **已有采集目录**。执行 `calcite visual render RUN --out preview`。在 `preview/index.html` 逐段核对画面、参数和实际读数。用 `--notes notes.yaml` 补充检查项、依据和结论。
+- **需要新采集**。先读 [实例与恢复](references/session.md) 和 [录制流程](references/recording.md)。优先用 [单人 YAML](assets/singleplayer.yaml)，也支持 [JSON](assets/singleplayer.json)。按需编写 `trials` 和 `steps`。仅观察时用空数组，先执行 `calcite visual check plan.yaml`，获准后再执行 `calcite visual record plan.yaml`。核实资源包、窗口、角色和操作范围，完成或中断后恢复现场。
 
-## 执行与复核
+用 `calcite visual --help` 核对版本。开发分支可将 `calcite` 换成 `node /绝对路径/Calcite/dist/cli.js`，插件仓库可用 `node commands/calcite.mjs`。缺命令时指出实际入口，避免自行全局安装。
 
-1. 已有素材时直接读 [离线处理与判读](references/evidence.md)。单次看图可直接调用 `screenshot`，短片可用 `record_clip`。新建联机测试先读 [实例、资源包与恢复](references/session.md)，确认是获准的隔离角色、实例、子服和资源包。
-2. 按 [计划与录制](references/recording.md) 准备验收计划。新计划优先用 [YAML](assets/singleplayer.yaml)（`.yaml` 或 `.yml`），已有 [JSON](assets/singleplayer.json) 计划可直接复用。先运行 `calcite visual check plan.yaml`，核实授权后再交互执行 `calcite visual record plan.yaml`。两个命令用同一文件。逐个场景串行，按实际结果读回。中断也要恢复角色、开关和本次进程。
-3. 用 `calcite visual render RUN --out PREVIEW`，打开报告，逐个查看原图或连续片段。模型显示、攻击动画、命中和实际扣血分别核实。状态更新成功不能证明画面正确，单张截图不能证明没有回滚。用户只要排查时不改代码。
-4. 记录判据、实际结果、关键时间与缺失证据。没有足够证据就保留待核对或标明证据不足。复查画面和 JSON，按 [出片与交付](references/evidence.md) 输出本地报告与可选压缩包。按用户要求逐组停下等待审批，不主动上传或操作远程分支。
+## 交付
+
+验收报告按需提供视频、截图或两者，注明验证范围和未测项。检查项从待核对开始，操作执行成功不代表效果通过。视频核对前后变化，单张截图只证明当时可见状态。没有服务端证据时不要断言服务端结果。
+
+先核查媒体、文字、路径和 JSON，再按用户要求打包或逐组等待审批。原始素材保存在本地，不主动上传或操作远程分支。

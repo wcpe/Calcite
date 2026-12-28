@@ -80,24 +80,25 @@ program
     }
   });
 
-const visual = program.command('visual').description('Capture and review screenshots or videos with calcite-visual-acceptance');
+const visual = program.command('visual').description('Compose offline HTML reviews from local media or capture a test client');
 
 // Keep live input opt-in. Import and rendering use only local files and never launch a client.
-for (const [name, description, script, option] of [
-  ['check', 'Check a YAML or JSON plan without launching Minecraft', 'run.mjs', '--check'],
-  ['record', 'Run a supervised YAML or JSON plan against a test client', 'run.mjs', '--live'],
-  ['import', 'Convert an existing video, start timestamp and trial log', 'import_run.py', ''],
-  ['render', 'Produce a review report, screenshots or video and an optional ZIP', 'render.py', ''],
+for (const [name, description, option] of [
+  ['check', 'Check a YAML or JSON plan without launching Minecraft', '--check'],
+  ['record', 'Run a supervised YAML or JSON plan against a test client', '--live'],
+  ['import', 'Convert an existing video, start timestamp and trial log', ''],
+  ['template', 'Save a reusable, offline HTML timeline editor', ''],
+  ['render', 'Render a recording or a YAML/JSON timeline as an interactive HTML report', ''],
 ] as const) {
   const child = visual.command(name).description(description);
   if (option)
     child.argument('<plan>', 'YAML file (.yaml recommended, .yml supported) or JSON file (.json) describing the test instance and trials');
   else child.helpOption(false).allowUnknownOption().argument('[options...]', 'use --help for file options');
   child.action(async (arg: string | string[]) => {
+    const script = option ? 'run.mjs' : 'render.mjs';
     const path = fileURLToPath(new URL('../scripts/visual/' + script, import.meta.url));
-    const command = option ? process.execPath : process.platform === 'win32' ? 'python' : 'python3';
-    const args = Array.isArray(arg) ? ['-B', '-X', 'utf8', path, ...arg] : [path, option, arg];
-    const proc = spawn(command, args, {
+    const args = Array.isArray(arg) ? [path, name, ...arg] : [path, option, arg];
+    const proc = spawn(process.execPath, args, {
       stdio: 'inherit',
       env: { ...process.env, CALCITE_SDK: fileURLToPath(new URL('./index.js', import.meta.url)) },
     });

@@ -1,0 +1,1321 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file: data: blob:; img-src 'self' file: data: blob:"
+    />
+    <title>Calcite · 可视化验收</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color: #212428;
+        background: #f2f3f5;
+        font:
+          15px/1.55 system-ui,
+          'Noto Sans CJK SC',
+          sans-serif;
+        --muted: #666d76;
+        --line: #e5e7e9;
+        --accent: #116c55;
+        --green: #278658;
+        --red: #c53933;
+      }
+      body,
+      h1,
+      h2,
+      p,
+      figure {
+        margin: 0;
+      }
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: clamp(10px, 2vw, 34px);
+      }
+      body.drag main {
+        outline: 3px dashed var(--accent);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        color: inherit;
+        font: inherit;
+      }
+      button,
+      a,
+      .pick {
+        cursor: pointer;
+        color: inherit;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        gap: 6px;
+        border: 0;
+        background: none;
+        border-radius: 8px;
+        padding: 7px;
+      }
+      button:hover,
+      a:hover,
+      .pick:hover {
+        background: #ecf0f1;
+      }
+      button:disabled {
+        opacity: 0.38;
+        cursor: default;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      h1 {
+        font-size: clamp(18px, 1.65vw, 26px);
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        overflow-wrap: anywhere;
+      }
+      h2 {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      small,
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: normal;
+      }
+      main {
+        background: white;
+        border-radius: 22px;
+        border: 1px solid #dddfe2;
+        padding: clamp(16px, 2vw, 32px);
+        width: 100%;
+        max-width: 1580px;
+        min-width: 0;
+        box-shadow: 0 12px 40px #20232b09;
+      }
+      header,
+      .row,
+      .controls,
+      .stats,
+      .thumbs,
+      .editLine {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header {
+        margin-bottom: clamp(15px, 1.8vw, 26px);
+      }
+      header > svg {
+        color: var(--muted);
+        width: 24px;
+        height: 24px;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .body {
+        display: grid;
+        grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr);
+        gap: clamp(22px, 3vw, 54px);
+      }
+      #stage {
+        min-width: 0;
+        align-self: start;
+        position: relative;
+      }
+      #screen {
+        border-radius: 10px;
+        overflow: hidden;
+        position: relative;
+        display: grid;
+        place-items: center;
+        background: #161819;
+        color: white;
+        aspect-ratio: 16/9;
+        max-height: 63dvh;
+        width: 100%;
+        margin: auto;
+      }
+      video,
+      #still,
+      #bigImg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        position: absolute;
+        inset: 0;
+      }
+      #screen:hover {
+        cursor: pointer;
+      }
+      #bigPlay {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 66px;
+        height: 66px;
+        border-radius: 50%;
+        background: #171819e6;
+        box-shadow: 0 2px 12px #0003;
+        color: white;
+      }
+      #bigPlay svg {
+        width: 29px;
+        height: 29px;
+        fill: white;
+      }
+      #caption {
+        position: absolute;
+        bottom: 5%;
+        max-width: 92%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #111c;
+        color: white;
+        padding: 7px 15px;
+        border-radius: 18px;
+        font-size: 14px;
+        pointer-events: none;
+      }
+      #caption span {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      #caption i,
+      .dot {
+        display: inline-block;
+        flex: none;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--tone, #9299a3);
+      }
+      #seek {
+        margin: 8px 0 1px;
+        position: relative;
+        height: 24px;
+        display: flex;
+        align-items: center;
+      }
+      #segments {
+        pointer-events: none;
+        position: absolute;
+        left: 7px;
+        right: 7px;
+        height: 9px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: #e6e8ea;
+      }
+      .segment {
+        position: absolute;
+        top: 0;
+        height: 100%;
+        background: var(--tone, #9aa4b2);
+        opacity: 0.34;
+        border-right: 3px solid white;
+      }
+      .segment.current {
+        opacity: 0.8;
+      }
+      input[type='range'] {
+        appearance: none;
+        position: relative;
+        margin: 0;
+        display: block;
+        width: 100%;
+        height: 22px;
+        cursor: pointer;
+        background: transparent;
+        padding: 0;
+        border: 0;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        appearance: none;
+        background: white;
+        box-shadow: 0 1px 4px #0005;
+        border: 1px solid #d7dadd;
+        border-radius: 50%;
+        width: 16px;
+        height: 16px;
+      }
+      input[type='range']::-moz-range-thumb {
+        background: white;
+        border: 1px solid #ccc;
+        border-radius: 50%;
+        box-shadow: 0 1px 4px #0005;
+      }
+      .controls {
+        gap: 5px;
+        color: #535961;
+        font-variant-numeric: tabular-nums;
+      }
+      .controls output,
+      .timestamp {
+        white-space: nowrap;
+        font:
+          14px/1.4 ui-monospace,
+          monospace;
+      }
+      .controls output {
+        color: #222;
+        padding-left: 4px;
+      }
+      #speed {
+        appearance: none;
+        border: 0;
+        cursor: pointer;
+        background: white;
+        padding: 5px;
+        text-align: center;
+      }
+      #loop[aria-pressed='true'] {
+        color: var(--accent);
+        background: #e6f4ee;
+      }
+      .thumbs {
+        margin-top: 15px;
+        overflow-x: auto;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .thumb {
+        padding: 0;
+        display: block;
+        min-width: 28%;
+        max-width: calc((100% - 24px) / 3);
+        flex: 1;
+        overflow: hidden;
+        text-align: left;
+      }
+      .thumb img {
+        display: block;
+        object-fit: cover;
+        aspect-ratio: 16/8;
+        width: 100%;
+        border-radius: 7px;
+        border: 2px solid transparent;
+      }
+      .thumb:hover img,
+      .thumb[aria-current='true'] img {
+        border-color: var(--accent);
+      }
+      .thumb small {
+        display: block;
+        white-space: nowrap;
+        margin: 5px 0 0 2px;
+      }
+      aside {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 160px);
+        overflow: auto;
+        scrollbar-width: thin;
+        overscroll-behavior: contain;
+      }
+      .stats {
+        flex-wrap: wrap;
+        gap: 10px 22px;
+        color: var(--muted);
+        font-size: 15px;
+        font-variant-numeric: tabular-nums;
+      }
+      .stats span {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      [data-state='通过'] {
+        --tone: var(--green);
+      }
+      [data-state='失败'] {
+        --tone: var(--red);
+      }
+      [data-state='证据不足'],
+      [data-state='未复现'] {
+        --tone: #bc8221;
+      }
+      #summary {
+        font-size: 16px;
+        line-height: 1.7;
+        margin: 12px 0 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      #items {
+        margin-top: 20px;
+        padding: 0 5px 2px 0;
+        min-height: 135px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+      .chapter {
+        padding-bottom: 12px;
+      }
+      .step,
+      .check {
+        display: flex;
+        align-items: flex-start;
+        text-align: left;
+        width: 100%;
+        justify-content: flex-start;
+        gap: 12px;
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+      }
+      .step {
+        padding: 12px 13px;
+        font-size: 16px;
+        font-weight: 550;
+      }
+      .step svg {
+        margin-top: 3px;
+        color: #838992;
+      }
+      .current > .step {
+        background: #f0f2f3;
+      }
+      .current > .step svg {
+        color: var(--accent);
+      }
+      .timestamp {
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        margin: 4px 0 0 auto;
+      }
+      .step small,
+      .check small {
+        display: block;
+        line-height: 1.55;
+        margin-top: 3px;
+      }
+      .children {
+        margin-left: 21px;
+        padding: 3px 0 1px 14px;
+        border-left: 1px solid var(--line);
+      }
+      .check {
+        position: relative;
+        padding: 9px 7px;
+        color: #454a51;
+        font-size: 14px;
+      }
+      .check:before {
+        content: '';
+        position: absolute;
+        left: -15px;
+        width: 13px;
+        top: 0;
+        height: 18px;
+        border: solid var(--line);
+        border-width: 0 0 1px 1px;
+        border-radius: 0 0 0 8px;
+      }
+      .mark {
+        color: white;
+        background: var(--tone, #818995);
+        border-radius: 50%;
+        height: 17px;
+        width: 17px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        font: 600 12px system-ui;
+        margin-top: 2px;
+      }
+      details {
+        margin-top: 14px;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.8;
+        overflow-wrap: anywhere;
+      }
+      summary {
+        cursor: pointer;
+      }
+      #facts {
+        white-space: pre-line;
+      }
+      #sourceLink {
+        color: var(--accent);
+        padding-left: 0;
+      }
+      #new {
+        width: min(100%, 700px);
+        padding: clamp(20px, 4vw, 40px);
+      }
+      #drop {
+        min-height: 275px;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        justify-items: center;
+        gap: 14px;
+        margin-top: 22px;
+        border: 1px dashed #bfc8c7;
+        border-radius: 14px;
+        background: #f8faf9;
+        color: var(--muted);
+      }
+      #drop svg {
+        height: 40px;
+        width: 40px;
+        color: var(--accent);
+      }
+      .solid,
+      .solid:hover {
+        color: white;
+        background: var(--accent);
+        padding: 8px 15px;
+      }
+      #editor {
+        display: grid;
+        gap: 12px;
+        padding: 2px 8px 8px 2px;
+      }
+      #editor input,
+      #editor textarea,
+      .editLine select {
+        width: 100%;
+        min-width: 0;
+        border-radius: 8px;
+        border: 1px solid #d4d9de;
+        background: white;
+        padding: 7px 10px;
+      }
+      #editor label {
+        display: grid;
+        gap: 5px;
+        color: #515964;
+        font-size: 14px;
+      }
+      #editor textarea {
+        resize: vertical;
+        min-height: 65px;
+      }
+      #editor .editLine select {
+        width: auto;
+      }
+      #editor .editLine {
+        gap: 6px;
+        margin-top: 8px;
+      }
+      #editor .row {
+        flex-wrap: wrap;
+      }
+      #editor hr {
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        margin: 3px 0;
+      }
+      #message {
+        color: #ad3c2a;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+        margin-top: 12px;
+      }
+      #message:empty {
+        display: none;
+      }
+      #stage:fullscreen {
+        background: white;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 12px;
+      }
+      #stage:fullscreen #screen {
+        max-height: none;
+        flex: 1;
+      }
+      #stage:fullscreen .thumbs,
+      #stage:fullscreen details {
+        display: none;
+      }
+      main.compact {
+        max-width: 660px;
+        padding: 16px;
+        background: #fafafa;
+      }
+      .compact .body {
+        display: block;
+      }
+      .compact header {
+        margin: 0 0 12px;
+        gap: 8px;
+      }
+      .compact h1 {
+        font-size: 17px;
+      }
+      .compact aside,
+      .compact #caption,
+      .compact #controls,
+      .compact #thumbs,
+      .compact details,
+      .compact #close {
+        display: none;
+      }
+      #count {
+        white-space: nowrap;
+        color: var(--muted);
+      }
+      dialog {
+        padding: 0;
+        border: none;
+        border-radius: 12px;
+        background: #111;
+        width: 94vw;
+        height: 90dvh;
+      }
+      dialog::backdrop {
+        background: #000b;
+      }
+      dialog button {
+        position: absolute;
+        right: 10px;
+        top: 10px;
+        background: #252525cc;
+        color: white;
+      }
+      dialog button:hover {
+        background: #161616;
+      }
+      @media (max-width: 850px) {
+        .body {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        aside {
+          max-height: none;
+        }
+        #items {
+          overflow: visible;
+        }
+        #screen {
+          max-height: 55dvh;
+        }
+        body {
+          align-items: start;
+        }
+        #items {
+          padding-right: 0;
+        }
+        #summary {
+          font-size: 15px;
+        }
+        #actions {
+          flex-wrap: wrap;
+        }
+      }
+      @media (max-width: 520px) {
+        body {
+          padding: 0;
+          background: white;
+        }
+        main {
+          border: none;
+          border-radius: 0;
+          padding: 12px;
+          box-shadow: none;
+        }
+        .controls {
+          gap: 0;
+        }
+        .controls button,
+        .controls a {
+          padding: 6px;
+        }
+        .controls output,
+        .controls small {
+          font-size: 12px;
+        }
+        .thumbs {
+          gap: 6px;
+        }
+        .thumb small {
+          font-size: 11px;
+        }
+        #caption {
+          font-size: 12px;
+        }
+        #bigPlay {
+          width: 46px;
+          height: 46px;
+        }
+        #loop {
+          display: none;
+        }
+        #speed {
+          font-size: 12px;
+        }
+        .step {
+          font-size: 15px;
+        }
+        header {
+          gap: 6px;
+        }
+        header > svg {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="new" hidden>
+      <header><h1>编排可视化验收</h1></header>
+      <p class="muted">导入本地素材，标记片段和检查项，导出可离线打开的报告。</p>
+      <div id="drop">
+        <svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM10 9l5 3-5 3z" /></svg>
+        <strong>拖入一段 MP4 或一组截图</strong>
+        <label class="pick solid" for="picker" tabindex="0">选择文件</label>
+        <input type="file" id="picker" multiple accept="video/mp4,image/png,image/jpeg,image/webp" hidden />
+        <small>支持 PNG、JPEG 和 WebP，素材仅在本机处理</small>
+      </div>
+    </main>
+    <main id="workspace" hidden>
+      <header>
+        <svg viewBox="0 0 24 24">
+          <rect x="2" y="5" width="14" height="14" rx="3" />
+          <path d="m16 10 6-4v12l-6-4" />
+        </svg>
+        <h1 id="title"></h1>
+        <span id="count" hidden></span><span class="spacer"></span>
+        <button id="editToggle" hidden>预览</button>
+        <button id="close" title="收起报告" aria-label="收起报告"></button>
+      </header>
+      <div class="body">
+        <div id="stage">
+          <div id="screen" tabindex="0" role="button" aria-label="查看画面">
+            <img id="still" alt="当前截图" hidden />
+            <div id="caption"><i></i><span></span></div>
+            <button id="bigPlay" title="播放"></button>
+          </div>
+          <div id="controls">
+            <div id="seek">
+              <div id="segments"></div>
+              <input id="position" type="range" min="0" step="1" value="0" aria-label="播放位置" />
+            </div>
+            <div class="controls">
+              <button id="prev" title="上一段"></button><button id="play" title="播放"></button><button id="next" title="下一段"></button>
+              <output id="time"></output><small id="total"></small><span class="spacer"></span>
+              <button id="loop" aria-pressed="false" title="循环当前片段"></button>
+              <select id="speed" title="播放速度" aria-label="播放速度">
+                <option>0.5×</option>
+                <option>0.75×</option>
+                <option selected>1×</option>
+                <option>1.5×</option>
+                <option>2×</option>
+              </select>
+              <a id="download" title="下载当前素材" download></a>
+              <button id="expand" title="全屏"></button>
+            </div>
+          </div>
+          <div class="thumbs" id="thumbs"></div>
+          <details id="info">
+            <summary>采集参数与读数</summary>
+            <p id="facts"></p>
+            <a id="sourceLink" href="evidence.json" download>下载原始读数</a>
+          </details>
+        </div>
+        <aside>
+          <div id="stats" class="stats"></div>
+          <p id="summary"></p>
+          <div id="items"></div>
+          <div id="editor" hidden>
+            <label>报告标题<input id="name" /></label>
+            <label>验收摘要<textarea id="description" placeholder="写明范围、结果和未验证的部分"></textarea></label>
+            <hr />
+            <div class="row">
+              <h2 id="selected"></h2>
+              <span class="spacer"></span><button id="split">＋ 在此分段</button><button id="remove">删除分段</button>
+            </div>
+            <label>片段名称<input id="label" /></label>
+            <div>
+              <div class="row">
+                <h2>检查项</h2>
+                <span class="spacer"></span><button id="add">＋ 添加检查项</button>
+              </div>
+              <div id="fields"></div>
+            </div>
+            <hr />
+            <div id="actions" class="row"><button id="manifest">导出 JSON</button><button class="solid" id="export">导出 HTML</button></div>
+            <small>HTML 会嵌入所选原文件（含音轨和元数据）。分享前请检查素材与说明。超过 64 MiB 请导出 JSON，使用命令行打包。</small>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <p id="message" role="alert"></p>
+    <dialog id="zoom"><img id="bigImg" alt="原始截图" /><button id="dismiss" title="关闭"></button></dialog>
+    <script type="application/json" id="report">
+      null
+    </script>
+    <script type="text/javascript">
+      const $ = (id) => document.getElementById(id);
+      function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text != null) node.textContent = text;
+        return node;
+      }
+      const paths = {
+        prev: 'M5 5v14M19 5 8 12l11 7z',
+        next: 'M19 5v14M5 5l11 7-11 7z',
+        play: 'M6 4v16l13-8z',
+        pause: 'M6 5h3v14H6zM15 5h3v14h-3z',
+        loop: 'M5 7h11a6 6 0 0 1 0 12H8a5 5 0 0 1-5-5M9 3 5 7l4 4',
+        download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+        expand: 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6',
+        close: 'M5 5l14 14M5 19 19 5',
+        test: 'M14 3l7 7M16 5 3 18l3 3L19 8M9 12l3 3',
+      };
+      function icon(key) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', paths[key]);
+        svg.append(path);
+        return svg;
+      }
+      function symbol(id, key = id) {
+        $(id).replaceChildren(icon(key));
+        $(id).setAttribute('aria-label', $(id).title);
+      }
+      for (const id of ['prev', 'next', 'play', 'loop', 'expand', 'download', 'close']) symbol(id);
+      symbol('dismiss', 'close');
+      symbol('bigPlay', 'play');
+
+      const totalTime = (ms) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+      const stamp = (ms) => totalTime(ms) + '.' + Math.floor((ms % 1000) / 100);
+      const phases = { before: '操作前', during: '进行中', after: '结束后' };
+      const states = ['待核对', '通过', '失败', '证据不足', '未复现'];
+      const checks = (t) => (t.checks?.length ? t.checks : [{ label: t.note || t.detail || t.verdict || '待核对', verdict: t.verdict }]);
+      function state(t) {
+        const all = checks(t);
+        return all.some((c) => c.verdict === '失败') ? '失败' : all.every((c) => c.verdict === '通过') ? '通过' : '待核对';
+      }
+      const report = JSON.parse($('report').textContent);
+      const editor = !report;
+      let data = report,
+        files = [],
+        movie,
+        current = -1,
+        frame = 0,
+        editing = editor,
+        compact = false,
+        loopIndex = -1;
+      function status(message = '') {
+        $('message').textContent = message;
+      }
+      function updateTitle() {
+        document.title = $('title').textContent = data.title || '可视化验收';
+        $('summary').textContent = data.summary ?? '';
+        $('summary').hidden = editing || !data.summary;
+      }
+      function overview() {
+        updateTitle();
+        const all = data.trials.flatMap(checks);
+        const pass = all.filter((c) => c.verdict === '通过').length;
+        const fail = all.filter((c) => c.verdict === '失败').length;
+        $('count').textContent = pass + ' / ' + all.length + ' 通过';
+        $('stats').replaceChildren();
+        for (const [verdict, n] of [
+          ['通过', pass],
+          ['失败', fail],
+          ['待核对', all.length - pass - fail],
+        ]) {
+          if (verdict === '待核对' && !n) continue;
+          const part = el('span', null, n + ' ' + verdict);
+          part.dataset.state = verdict;
+          part.prepend(el('i', 'dot'));
+          $('stats').append(part);
+        }
+        $('segments').replaceChildren();
+        $('items').replaceChildren();
+        for (const [i, t] of data.trials.entries()) {
+          const bar = el('div', 'segment');
+          bar.style.left = (100 * t.startMs) / data.durationMs + '%';
+          bar.style.width = (100 * (t.endMs - t.startMs)) / data.durationMs + '%';
+          bar.dataset.state = state(t);
+          $('segments').append(bar);
+          const block = el('section', 'chapter');
+          const jump = el('button', 'step');
+          const list = checks(t);
+          const label = el('span', null, t.label);
+          const n = list.filter((c) => c.verdict === '通过').length;
+          label.append(el('small', null, n + ' / ' + list.length + ' 通过'));
+          jump.append(icon('test'), label, el('span', 'timestamp', movie ? stamp(t.startMs) : String(i + 1).padStart(2, '0')));
+          jump.onclick = () => go(i);
+          const rows = el('div', 'children');
+          for (const c of list) {
+            const row = el('button', 'check');
+            row.dataset.state = c.verdict || '待核对';
+            const mark = el('span', 'mark', c.verdict === '通过' ? '✓' : c.verdict === '失败' ? '×' : '·');
+            mark.setAttribute('aria-label', row.dataset.state);
+            const desc = el('span', null, c.label);
+            if (c.note) desc.append(el('small', null, c.note));
+            if (!['通过', '失败'].includes(c.verdict) && c.label !== row.dataset.state) desc.append(el('small', null, row.dataset.state));
+            row.append(mark, desc);
+            row.title = row.dataset.state;
+            if (movie && c.atMs != null) row.append(el('span', 'timestamp', stamp(t.startMs + c.atMs)));
+            row.onclick = () => go(i, c.atMs || 0);
+            rows.append(row);
+          }
+          block.append(jump, rows);
+          $('items').append(block);
+        }
+      }
+      function downloadLink(url, name) {
+        $('download').href = url;
+        $('download').download = name;
+      }
+      function showImage(i) {
+        const img = data.trials[current].frames[i];
+        frame = i;
+        $('still').src = img.file;
+        downloadLink(img.file, img.name || img.file);
+        for (const [j, node] of Array.from($('thumbs').children).entries()) node.setAttribute('aria-current', String(i === j));
+      }
+      function zoom(file) {
+        movie?.pause();
+        $('bigImg').src = file;
+        $('zoom').showModal();
+      }
+      $('dismiss').onclick = () => $('zoom').close();
+      $('zoom').onclick = (e) => {
+        if (e.target !== $('dismiss')) $('zoom').close();
+      };
+      function showChapter(i, follow = false) {
+        const t = data.trials[i];
+        current = i;
+        $('prev').disabled = i === 0;
+        $('next').disabled = i === data.trials.length - 1;
+        for (const list of [$('items'), $('segments')]) {
+          Array.from(list.children).forEach((n, j) => n.classList.toggle('current', i === j));
+        }
+        if (follow && !editing && $('items').scrollHeight > $('items').clientHeight) {
+          const box = $('items'),
+            node = box.children[i];
+          const dy = node.getBoundingClientRect().top - box.getBoundingClientRect().top;
+          if (dy < 0 || dy + Math.min(140, node.offsetHeight) > box.clientHeight) box.scrollTop += dy - 8;
+        }
+        $('thumbs').replaceChildren();
+        $('thumbs').hidden = !t.frames?.length || (!movie && t.frames.length === 1);
+        for (const [j, f] of (t.frames || []).entries()) {
+          const b = el('button', 'thumb');
+          const img = el('img');
+          img.src = f.file;
+          img.alt = phases[f.phase] || '截图 ' + (j + 1);
+          b.append(img, el('small', null, img.alt + (f.atMs == null ? '' : ' · ' + stamp(f.atMs))));
+          b.onclick = () => {
+            if (movie || frame === j) zoom(f.file);
+            else showImage(j);
+          };
+          $('thumbs').append(b);
+        }
+        if (!movie) showImage(0);
+        const facts = [
+          t.detail,
+          Array.isArray(t.inputs) && t.inputs.length ? '输入序列  ' + t.inputs.join('  ') : '',
+          t.fps ? '采集开始时  ' + t.fps + ' FPS' : '',
+        ];
+        if (t.note && t.checks?.length) facts.push(t.note);
+        if (t.metrics) {
+          facts.push('位移  ' + t.metrics.deltaXYZ.join(' / '), '最大采样间隔  ' + t.metrics.maxSampleGapMs + ' ms');
+        }
+        $('facts').textContent = facts.filter(Boolean).join('\n');
+        $('info').hidden = !data.evidence;
+        $('info').firstElementChild.textContent = $('facts').textContent ? '采集参数与读数' : '报告数据';
+        if (editing) editFields(t);
+      }
+      function paint(ms, follow = false) {
+        const rows = data.trials;
+        const idx = rows.findIndex((t) => ms >= t.startMs && ms < t.endMs);
+        const active =
+          idx < 0
+            ? Math.max(
+                0,
+                rows.findLastIndex((t) => t.startMs <= ms),
+              )
+            : idx;
+        if (current !== active) showChapter(active, follow);
+        const gap = data.gaps?.find((t) => ms >= t.startMs && ms < t.endMs);
+        const label =
+          gap?.label ?? (idx < 0 && ms < rows[0].startMs ? '准备' : idx < 0 && ms < rows.at(-1).endMs ? '片段间隔' : rows[current].label);
+        $('caption').lastElementChild.textContent = label;
+        $('caption').dataset.state = idx < 0 ? '' : state(rows[current]);
+        $('position').value = ms;
+        $('time').textContent = movie ? stamp(ms) : String(current + 1);
+        $('total').textContent = '/ ' + (movie ? stamp(data.durationMs) : rows.length);
+        $('position').setAttribute('aria-valuetext', label + ' ' + stamp(ms));
+      }
+      function go(i, offset = 0) {
+        if (!data.trials[i]) return;
+        if (loopIndex >= 0) loopIndex = i;
+        seek(data.trials[i].startMs + offset);
+      }
+      function seek(ms) {
+        if (movie) movie.currentTime = ms / 1000;
+        paint(ms, true);
+      }
+      function updatePlayback() {
+        const paused = !movie || movie.paused;
+        $('bigPlay').hidden = !compact && (!movie || !paused || (movie.currentTime > 0 && !movie.ended));
+        $('play').title = paused ? '播放' : '暂停';
+        symbol('play', paused ? 'play' : 'pause');
+      }
+      function fold(value) {
+        compact = value;
+        $('workspace').classList.toggle('compact', value);
+        $('count').hidden = !value;
+        $('editToggle').hidden = !editor || compact;
+        if (value) movie?.pause();
+        updatePlayback();
+      }
+      function toggle() {
+        if (compact) {
+          fold(false);
+          if (!movie) return;
+        }
+        if (!movie) zoom($('still').src);
+        else if (movie.paused) movie.play().catch(() => status('无法播放，请确认浏览器支持此视频编码。'));
+        else movie.pause();
+      }
+      $('close').onclick = () => fold(true);
+      $('play').onclick = $('screen').onclick = toggle;
+      $('prev').onclick = () => go(current - 1);
+      $('next').onclick = () => go(current + 1);
+      $('loop').onclick = () => {
+        loopIndex = loopIndex < 0 ? current : -1;
+        $('loop').setAttribute('aria-pressed', String(loopIndex >= 0));
+        if (loopIndex >= 0) go(loopIndex);
+      };
+      $('expand').onclick = async () => {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else if ($('stage').requestFullscreen) await $('stage').requestFullscreen();
+        else if (movie?.webkitEnterFullscreen) movie.webkitEnterFullscreen();
+        else if (!movie) zoom($('still').src);
+      };
+      $('speed').onchange = () => (movie.playbackRate = parseFloat($('speed').value));
+      $('position').oninput = (e) => {
+        const ms = Number(e.target.value);
+        seek(ms);
+        if (loopIndex >= 0) loopIndex = current;
+      };
+      document.addEventListener('keydown', (e) => {
+        if (!data || $('zoom').open || e.target.closest('input,textarea,select,button,a')) return;
+        if (e.code === 'Space' || (e.code === 'Enter' && e.target === $('screen'))) {
+          e.preventDefault();
+          toggle();
+        }
+        if (!compact && e.key === 'ArrowLeft') go(current - 1);
+        if (!compact && e.key === 'ArrowRight') go(current + 1);
+      });
+      function redraw() {
+        $('editor').hidden = !editing;
+        $('stats').hidden = $('items').hidden = editing;
+        $('editToggle').textContent = editing ? '预览' : '继续编排';
+        overview();
+        const ms = movie ? Math.round(movie.currentTime * 1000) : data.trials[Math.max(0, current)].startMs;
+        current = -1;
+        paint(ms, true);
+        updatePlayback();
+      }
+      function init() {
+        $('new').hidden = true;
+        $('workspace').hidden = false;
+        $('position').max = data.durationMs;
+        $('editToggle').hidden = !editor;
+        for (const id of ['play', 'speed', 'loop', 'seek']) $(id).hidden = !data.video;
+        $('still').hidden = !!data.video;
+        if (data.video) {
+          movie = document.createElement('video');
+          movie.playsInline = true;
+          movie.preload = 'auto';
+          $('screen').prepend(movie);
+          movie.onplay = movie.onpause = updatePlayback;
+          const sync = () => {
+            let ms = Math.round(movie.currentTime * 1000);
+            if (loopIndex >= 0 && ms >= data.trials[loopIndex].endMs && (!movie.paused || movie.ended)) {
+              go(loopIndex);
+              if (movie.ended || movie.paused) movie.play().catch(() => {});
+            } else paint(ms, !movie.paused);
+          };
+          movie.ontimeupdate = sync;
+          movie.onseeked = movie.onended = () => {
+            sync();
+            updatePlayback();
+          };
+          // 浏览器 timeupdate 间隔较大，短片段在播放时另外跟随绘制时钟。
+          let ticker;
+          movie.onplaying = () => {
+            const tick = () => {
+              if (movie.paused) return;
+              if (Math.abs(Number($('position').value) - movie.currentTime * 1000) >= 30) sync();
+              ticker = requestAnimationFrame(tick);
+            };
+            cancelAnimationFrame(ticker);
+            tick();
+          };
+          movie.onerror = () => status('视频加载失败，请检查文件位置和浏览器的编码支持。');
+          movie.src = data.video;
+          downloadLink(data.video, files[0]?.name || 'review.mp4');
+        }
+        redraw();
+        fold(!!data.compact);
+      }
+      // 空模板在浏览器中编排。导出时从原始模板生成只读副本，不保存编辑控件状态。
+      let blank;
+      function editFields(t) {
+        $('selected').textContent = '片段 ' + (current + 1) + ' / ' + data.trials.length;
+        $('label').value = t.label;
+        $('split').hidden = $('remove').hidden = !movie;
+        $('remove').disabled = current === 0;
+        $('fields').replaceChildren();
+        for (const [i, c] of t.checks.entries()) {
+          const row = el('div', 'editLine');
+          const name = el('input');
+          name.placeholder = '检查项说明';
+          name.setAttribute('aria-label', '检查项 ' + (i + 1));
+          name.value = c.label;
+          name.oninput = () => (c.label = name.value);
+          const select = el('select');
+          select.setAttribute('aria-label', '结论 ' + (i + 1));
+          for (const s of states) select.add(new Option(s, s));
+          select.value = c.verdict || '待核对';
+          select.onchange = () => {
+            c.verdict = select.value;
+            overview();
+            current = -1;
+            paint(Number($('position').value));
+          };
+          const remove = el('button');
+          remove.append(icon('close'));
+          remove.title = '移除检查项';
+          remove.onclick = () => {
+            t.checks.splice(i, 1);
+            redraw();
+          };
+          row.append(name, select, remove);
+          const note = el('input');
+          note.placeholder = '核对依据（可选）';
+          note.setAttribute('aria-label', '说明 ' + (i + 1));
+          note.value = c.note ?? '';
+          note.oninput = () => (c.note = note.value);
+          const evidence = el('div', 'editLine');
+          evidence.append(note);
+          if (movie) {
+            const pin = el('button', null, c.atMs == null ? '定位到此处' : stamp(t.startMs + c.atMs) + ' ×');
+            pin.style.whiteSpace = 'nowrap';
+            pin.title = c.atMs == null ? '点击检查项时跳到当前视频位置' : '清除时间标记';
+            pin.onclick = () => {
+              if (c.atMs == null) c.atMs = Math.max(0, Math.min(t.endMs - 1, Math.round(movie.currentTime * 1000)) - t.startMs);
+              else delete c.atMs;
+              editFields(t);
+            };
+            evidence.append(pin);
+          }
+          $('fields').append(row, evidence);
+        }
+      }
+      $('name').oninput = (e) => {
+        data.title = e.target.value;
+        updateTitle();
+      };
+      $('description').oninput = (e) => {
+        data.summary = e.target.value;
+        updateTitle();
+      };
+      $('label').oninput = (e) => {
+        data.trials[current].label = e.target.value;
+        paint(Number($('position').value));
+      };
+      $('editor').onfocusin = () => movie?.pause();
+      $('add').onclick = () => {
+        const t = data.trials[current];
+        t.checks.push({ label: '', verdict: '待核对' });
+        editFields(t);
+        $('fields').lastElementChild.previousElementSibling.firstChild.focus();
+      };
+      $('split').onclick = () => {
+        const t = data.trials[current];
+        const ms = Math.round(movie.currentTime * 1000);
+        if (ms <= t.startMs || ms >= t.endMs) return status('请将进度条移到片段内部，再点击分段。');
+        status();
+        const later = t.checks.filter((c) => c.atMs != null && t.startMs + c.atMs >= ms);
+        t.checks = t.checks.filter((c) => !later.includes(c));
+        for (const c of later) c.atMs -= ms - t.startMs;
+        data.trials.splice(current + 1, 0, { label: '新片段', startMs: ms, endMs: t.endMs, checks: later });
+        t.endMs = ms;
+        loopIndex = -1;
+        $('loop').setAttribute('aria-pressed', 'false');
+        redraw();
+        $('label').select();
+      };
+      $('remove').onclick = () => {
+        if (!current) return;
+        const t = data.trials[current],
+          prev = data.trials[current - 1];
+        if (t.checks.length && !confirm('删除本段的检查项并合入上一段？')) return;
+        prev.endMs = t.endMs;
+        data.trials.splice(current, 1);
+        loopIndex = -1;
+        $('loop').setAttribute('aria-pressed', 'false');
+        redraw();
+      };
+      function complete() {
+        if (!data.title.trim() || data.trials.some((t) => !t.label.trim() || t.checks.some((c) => !c.label.trim()))) {
+          status('请补全标题、片段名称和检查项，或移除空白检查项。');
+          return false;
+        }
+        status();
+        return true;
+      }
+      $('editToggle').onclick = () => {
+        if (editing && !complete()) return;
+        editing = !editing;
+        redraw();
+      };
+      function download(name, content, type) {
+        const link = el('a');
+        link.href = URL.createObjectURL(new Blob([content], { type }));
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      }
+      $('manifest').onclick = () => {
+        if (!complete()) return;
+        const manifest = {
+          title: data.title,
+          summary: data.summary,
+          video: movie ? files[0].name : undefined,
+          trials: data.trials.map(({ label, startMs, endMs, checks }, i) =>
+            movie ? { label, startMs, endMs, checks } : { label, screenshots: [files[i].name], checks },
+          ),
+        };
+        download('review.json', JSON.stringify(manifest, null, 2), 'application/json');
+      };
+      function embed(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+      }
+      $('export').onclick = async () => {
+        if (!complete()) return;
+        if (files.reduce((n, f) => n + f.size, 0) > 64 * 1024 ** 2)
+          return status('素材超过 64 MiB，请导出 JSON，与素材放在同一目录后运行 visual render。');
+        $('export').disabled = true;
+        try {
+          const copy = structuredClone(data);
+          copy.compact = true;
+          if (movie) copy.video = await embed(files[0]);
+          else for (const [i, t] of copy.trials.entries()) t.frames[0].file = await embed(files[i]);
+          const html = blank.replace(
+            /(id="report">)\s*null\s*(<\/script>)/,
+            (_, start, end) => start + JSON.stringify(copy).replaceAll('<', '\\u003c') + end,
+          );
+          download('review.html', html, 'text/html');
+        } catch {
+          status('无法读取素材，请重新选择文件。');
+        } finally {
+          $('export').disabled = false;
+        }
+      };
+      async function select(items) {
+        if (data) return;
+        files = Array.from(items);
+        const video = files.length === 1 && /\.mp4$/i.test(files[0].name);
+        if (!files.length || (!video && !files.every((f) => /\.(png|jpe?g|webp)$/i.test(f.name))))
+          return status('请选择一段 MP4，或多张 PNG、JPEG、WebP 截图。');
+        status();
+        const title = '可视化验收';
+        let src,
+          durationMs = files.length * 1000;
+        if (video) {
+          src = URL.createObjectURL(files[0]);
+          const meta = document.createElement('video');
+          try {
+            await new Promise((ok, err) => {
+              meta.onloadedmetadata = ok;
+              meta.onerror = err;
+              meta.src = src;
+            });
+            durationMs = Math.round(meta.duration * 1000);
+            if (!Number.isFinite(durationMs) || durationMs <= 0) throw Error();
+          } catch {
+            URL.revokeObjectURL(src);
+            return status('无法读取 MP4，请确认格式和浏览器兼容性。');
+          }
+        }
+        data = {
+          title,
+          video: src,
+          durationMs,
+          trials: files.map((f, i) => ({
+            label: '片段 ' + (i + 1),
+            startMs: i * 1000,
+            endMs: video ? durationMs : (i + 1) * 1000,
+            checks: [],
+            frames: video ? [] : [{ file: URL.createObjectURL(f), name: f.name }],
+          })),
+        };
+        $('name').value = title;
+        init();
+      }
+      if (editor) {
+        window.addEventListener('DOMContentLoaded', () => {
+          blank = '<!doctype html>\n' + document.documentElement.outerHTML;
+          $('new').hidden = false;
+        });
+        $('picker').onchange = (e) => select(e.target.files);
+        $('drop').onkeydown = (e) => {
+          if (['Enter', ' '].includes(e.key)) $('picker').click();
+        };
+        document.ondragover = (e) => {
+          e.preventDefault();
+          if (!data) document.body.classList.add('drag');
+        };
+        document.ondragleave = () => document.body.classList.remove('drag');
+        document.ondrop = (e) => {
+          e.preventDefault();
+          document.body.classList.remove('drag');
+          select(e.dataTransfer.files);
+        };
+      } else init();
+    </script>
+  </body>
+</html>

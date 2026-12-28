@@ -1,46 +1,64 @@
-# 出片与复核
+# 离线编排与交付
 
-以下命令从计划所在工作目录运行。产物放在项目忽略的 `.tmp/` 或用户指定目录。报告使用 Python 3.11+ 标准库。视频处理另需 FFmpeg、ffprobe，带字幕成片需要 libx264、libass 和支持中文的字体。用 `fc-match :lang=zh` 检查可用字体。脚本使用新目录，重试换一个目录名。
+## 浏览器直接编排
 
-## 取得时间轴
+`calcite visual template --out review.html` 导出一份可重复使用的空白模板。在浏览器本地打开，拖入一段浏览器支持的 MP4 或一组 PNG、JPEG、WebP。无需本地服务器、联网或游戏客户端。
 
-新采集生成 `run.json` 和对应的原始 PNG 或 `raw.mp4`。先执行 `calcite visual render RUN --out PREVIEW` 查看 `index.html`。默认沿用采集模式。原片可用 `--evidence screenshots` 只取关键帧，或 `--evidence video` 只出视频，`both` 同时输出。原生截图无法还原连续动作，也不支持事后重选时刻。旧版 Calcite 验收若有原片、录制起点和已汇总的轨迹，用以下命令转换。三者必须来自同一次录制。
+1. 填写报告标题和验收摘要。拖动视频到片段起点，点「在此分段」。按时间顺序命名各段。图片按选择顺序分段，使用上一段、下一段切换。
+2. 添加检查项、填写依据、选择结论。点「定位到此处」可将检查项关联到播放位置。拆分片段时，时间标记随素材保留。
+3. 点「预览」。点击检查项定位，使用时间轴、倍速、片段循环、全屏和下载。关闭后缩为卡片。空格播放或暂停，左右键切换片段。
+4. 「导出 HTML」生成含素材的单个只读文件，保留原件的画面、音轨和元数据，分享前先检查。素材总量超过 64 MiB 时导出 JSON，与原素材放在同一目录后使用命令行。导出前不要刷新编辑页。
 
-```bash
-calcite visual import --video "$VIDEO" --start "$START" --trials "$TRIALS" \
-  --title '飞行测试' --subtitle '创造模式' --out .tmp/replay
-```
+## 用计划复用相同模板
 
-- `START` 为存放 Unix 毫秒整数的 `.start` 文件。旧格式可能按启动录制进程计时，需对照画面检查首帧偏移。
-- `TRIALS` 为包含 `trials` 数组的 JSON。每项含唯一 `label`、带时区的 ISO `start` 与 `history`。数组各列依次为段内毫秒、X、Y、Z、三轴速度、着地标志。可选 `keys`、`duration`、`fps`、`mode`、`serverPos`、`flying`（0 或 1）、`accepted` 和已筛选的 `server` 日志。不要拿别轮的回执拼接。
-- 只有每轮都确认做了复位时，才加 `--reset-ms 800` 标注下一轮前的复位窗口。精确复位时刻已知时，直接在副本 `run.json` 的 `gaps` 写实际起止时间。首尾复位也要单独标出。不要把复位算进动作位移。
-- 新格式也可用于其他录制后端。顶层为 `title, subtitle, trials, gaps`，试次用 `id, label, startMs, endMs, history` 和可选 `inputs, inputMs, detail, fps, server`，间隔用 `startMs, endMs, label`。起止时间相对视频首帧，轨迹时间相对本段，片段不重叠。`incomplete=true` 的原片保留排查。
-
-## 参数与标注
-
-`--notes` 可选，按场景 ID 补充可读名称、参数、截图偏移与实际读回的证据。下例中的 ID 要替换成该轮真实 ID。旧脚本的简单按键序列会自动显示按键和预设毫秒数。预设间隔、X11 注入事件的时间差、整段输入流程耗时及游戏实际采到按键的时间是不同读数。复杂组合用 `detail` 写清条件。超长字幕会缩小字体，仍放不下时会在终端提示并截短。
-
-核对完成后，可为某段显式指定 `"verdict":"通过"`、`"失败"`、`"未复现"` 或 `"证据不足"`。结论显示在报告和视频信息栏内，`note` 的详细依据保留在报告和 JSON。缺少判据时不要指定通过。未指定时只展示观测结果。
-
-```json
-{
-  "takeoff": {"label":"双击空格 · 起飞","detail":"按住 120 ms · 间隔 125 ms","shotMs":720},
-  "move-w": {"label":"W · 前进","detail":"持续 400 ms"}
-}
-```
-
-`shotMs` 从本段输入起点计时。优先截动作最明显、伤害数字出现或状态变化的一帧。`note` 可记录判据、异常和复测结论。服务端字段 `server.pos` 是三维坐标数组，`server.flying` 是布尔值，`server.action` 记录确已启动的动作 ID 或明确的 `NoMatch`，`server.evidence` 放脱敏的关联行或命令回执。没有确认就留空，不能用客户端坐标代填。已采集的同名字段不会被附注覆盖。
+推荐 [review.yaml](../assets/review.yaml)，也可直接用 [review.json](../assets/review.json)。替换示例中的文件名、标题、片段和检查项。媒体使用计划同目录或子目录的相对路径。`video` 指向 MP4，`startMs` 和 `endMs` 相对视频起点，片段按顺序且不重叠。首段默认从 0 开始，结束默认取下一段起点或片尾。`checks[].atMs` 为**相对本段起点**的毫秒数。点击后定位该帧，省略时定位片段开头。顶层可设 `compact: true` 让报告以卡片打开，点击展开。
 
 ```bash
-calcite visual render .tmp/replay --notes .tmp/notes.json --out .tmp/preview
-# 检查画面、字幕和 JSON 后，使用相同参数输出到新目录
-calcite visual render .tmp/replay --notes .tmp/notes.json --out .tmp/final --pack
+calcite skills read calcite-visual-acceptance/assets/review.yaml > review.yaml
+# 编辑标题、素材和时间点后执行
+calcite visual render review.yaml --out preview
 ```
 
-成片 `review.mp4` 在游戏窗口下方附加信息栏，不覆盖 HUD。字幕显示本段汇总值，不是逐帧实时坐标。按选定模式生成媒体文件，另附离线 `index.html`、`evidence.json` 和可选 `evidence.zip`。保留原片供对照。ZIP 只打包报告、所选媒体和 JSON，避免把整个测试目录、原始日志或凭据一起交付。录屏可能包含聊天、坐标、玩家名和服务器信息，分享前检查全片和输入 JSON，必要时先遮盖、匿名化或重录。
+纯截图时省略 `video`。每段提供 `screenshots`，无需 FFmpeg、时间戳或轨迹。例如下方清单可直接更换文件名使用。
 
-## 证据判读
+```yaml
+title: 操作前后对照
+summary: 复核指定区域的内容和布局。
+trials:
+  - label: 首次操作
+    screenshots: [before.png, after.png]
+    checks:
+      - label: 结果符合预期
+        verdict: 待核对
+        note: 请查看两张图片的差异
+```
 
-- `deltaXYZ` 是末帧减首帧，`peakHorizontal` 和 `endHorizontal` 是相对起点的水平距离，`endPosError` 是客户端末位与随后服务端坐标的三维距离。`null` 表示缺少读数。持续惯性、采样延迟和刻间隔会造成差值。先看何时停稳，再核对落点。方向要结合 yaw 和地形解释。
-- 回滚需要峰值后反向位移、服务端拒绝或位置校正等证据。有效后闪、障碍碰撞、主动转向和场景复位分别排除。未出现反向移动不能证明所有网络环境都不会回滚。
-- 核对 `events` 的实际注入时刻、`maxSampleGapMs` 和游戏 FPS。录屏 20 FPS 不代表游戏跑到 20 FPS。双击未起飞、已飞行但无法移动、已降落必须分开统计。抽查片头、动作峰值、复位边界和片尾。用 ffprobe 验证时长，用 ZIP CRC 和 SHA-256 核对可读性与交付物身份。
+未指定结论时保留待核对。可选 `通过`、`失败`、`未复现`、`证据不足`、`待核对`。有检查项时逐项计数。没有检查项时，片段本身计作一项。摘要填写实际范围和结论，不据输入成功自动判定通过。
+
+## 复核 Calcite 采集
+
+```bash
+calcite visual render visual-run --out preview
+calcite visual render visual-run --notes notes.yaml --out reviewed --pack
+```
+
+`visual-run` 含 `run.json` 和 `raw.mp4` 或原生 PNG。默认沿用采集模式。视频可用 `--evidence video` 只保留视频、`screenshots` 提取关键帧、`both` 同时生成两者。原生截图不能补录视频或更改采集时刻。采集中断的目录仅用于排查。
+
+可选附注按真实片段 ID 编写，支持 YAML 和 JSON。`checks` 给出该段完整检查清单。没有检查项的旧记录也可以直接写片段的 `verdict` 和 `note`。`shotMs` 为视频截帧相对本段起点的毫秒数。原有 `server` 字段不能被附注覆盖。
+
+```yaml
+initial:
+  label: 初始画面
+  checks:
+    - label: 画面符合预期
+      verdict: 待核对
+      note: 核实后填写依据
+```
+
+旧版录像有同一轮的 Unix 毫秒起点文件、带时区的 `start` 和含 `label`、`history` 的 `trials` 时，可先用 `calcite visual import --video original.mp4 --start capture.start --trials trials.json --title 测试记录 --out replay`。检查启动时刻与首帧的偏差，复位窗口只在已核实的情况下用 `--reset-ms` 标注。
+
+## 产物与边界
+
+- 用浏览器打开 `index.html`。说明和标记由 HTML 绘制，单独下载的 `review.mp4` 保留视频画面，不含页面标记。命令行处理视频需 FFmpeg 和 ffprobe，保留首条视频流，去除音轨和章节，播放器仍需支持原编码。截图报告和浏览器编排不依赖视频工具。
+- `evidence.json` 保留核对数据和媒体 SHA-256。若有轨迹，`deltaXYZ` 为末位减初位，`maxSampleGapMs` 为最大采样间隔，`endPosError` 若有值则表示端服末位三维距离。预设输入、实际输入、游戏状态和服务端回执分别核对。
+- `--pack` 生成 `evidence.zip`，仅含报告、结果和选定媒体。解压后打开 HTML，保持相对路径不变。先检查聊天、地址、姓名、坐标、元数据和附注，再决定是否分享。使用新的输出目录，避免覆盖。

@@ -1,0 +1,31 @@
+{
+  "title": "界面验收",
+  "summary": "检查操作前后的界面，核对显示内容与实际结果。",
+  "video": "recording.mp4",
+  "trials": [
+    {
+      "label": "初始状态",
+      "startMs": 0,
+      "checks": [
+        {
+          "label": "初始内容符合预期",
+          "verdict": "待核对"
+        }
+      ]
+    },
+    {
+      "label": "操作结果",
+      "startMs": 2000,
+      "checks": [
+        {
+          "label": "操作后的内容正确",
+          "verdict": "待核对"
+        },
+        {
+          "label": "未出现额外提示",
+          "verdict": "待核对"
+        }
+      ]
+    }
+  ]
+}

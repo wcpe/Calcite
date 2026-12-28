@@ -119,18 +119,26 @@ Calcite 发布包内包含五个通用技能。`calcite skills list` 列出技�
 
 ### 可视化验收
 
-[`$calcite-visual-acceptance`](skills/calcite-visual-acceptance/SKILL.md) 支持 `screenshots` 原生截图、`video` 连续录像、`both` 录像加关键帧。推荐使用带注释的 [YAML 计划](skills/calcite-visual-acceptance/assets/singleplayer.yaml)（`.yaml` 或 `.yml`），也可直接使用 [JSON 计划](skills/calcite-visual-acceptance/assets/singleplayer.json)。两种格式共用校验和执行流程。
+[`$calcite-visual-acceptance`](skills/calcite-visual-acceptance/SKILL.md) 直接使用[离线 HTML 模板](scripts/visual/review.html)。用浏览器打开它，选择一段 MP4 或一组图片，标记片段、检查项和依据。可导出带素材的单文件 HTML（原文件合计至多 64 MiB）或供命令行复用的 JSON。安装版执行 `calcite visual template --out review.html` 取得相同模板。
 
-在空目录中导出单人世界示例。按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 检查 Linux 依赖和实例名。确认可以创建隔离测试存档后执行 `record`。已有素材可直接离线处理。
+批量出报告推荐 [YAML](skills/calcite-visual-acceptance/assets/review.yaml)（`.yaml` 或 `.yml`），也支持 [JSON](skills/calcite-visual-acceptance/assets/review.json)。素材路径相对于清单。无需游戏数据。视频命令行处理需要 FFmpeg 和 ffprobe，独立截图与浏览器模板无需额外工具。
+
+```bash
+calcite skills read calcite-visual-acceptance/assets/review.yaml > review.yaml
+# 编辑素材名、时间点和检查项后运行
+calcite visual render review.yaml --out preview
+```
+
+打开 `preview/index.html`。点击检查项跳转，播放时跟随当前片段。按 [复核说明](skills/calcite-visual-acceptance/references/evidence.md) 检查画面和数据后，可用新的输出目录加 `--pack` 打包。
+
+需要真机采集时，按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 确认实例空闲且允许创建测试存档。示例仅观察，按需编排 `trials`、`steps` 和 `checks`。支持 `screenshots`、`video`、`both`。
 
 ```bash
 calcite skills read calcite-visual-acceptance/assets/singleplayer.yaml > plan.yaml
 calcite visual check plan.yaml
 calcite visual record plan.yaml
-calcite visual render visual-run --out preview
+calcite visual render visual-run --out replay
 ```
-
-打开 `preview/index.html`，逐项核对输入、轨迹、截图或视频。按 [复核说明](skills/calcite-visual-acceptance/references/evidence.md) 编写 `notes.json`，检查隐私后执行 `calcite visual render visual-run --notes notes.json --out reviewed --pack`。直接截图模式不依赖 FFmpeg。生成报告需 Python 3.11+。
 
 对已启动的客户端，`startRecording`、`recordClip`、MCP `start_recording` 和 `record_clip` 可传 `windowId` 将 X11 录制限定在指定窗口。REPL 例 `:record clip 3 test.mp4 20 backend=x11grab windowId=0x400005`。替换为实际 ID。显式指定 ID 时不允许回退到桌面，`startedAt` 对齐首帧，拒绝覆盖已有文件。
 

@@ -1,19 +1,27 @@
 {
   "instance": "visual-demo",
-  "world": { "name": "VisualDemo", "create": true, "gameMode": "creative" },
+  "world": {
+    "name": "VisualDemo",
+    "create": true,
+    "gameMode": "creative"
+  },
   "target": "Local",
   "version": "1.20.1",
   "player": "DemoPlayer",
   "mode": "creative",
-  "title": "单人世界 · 跳跃与物品栏",
+  "title": "画面验收",
   "evidence": "both",
   "out": "visual-run",
   "fps": 20,
   "sampleMs": 40,
   "cursor": false,
   "trials": [
-    { "id": "jump", "label": "原地跳跃", "steps": ["+space", 130, "-space"], "shotMs": 325, "settleMs": 1500 },
-    { "id": "open", "label": "打开物品栏", "steps": ["+e", 110, "-e"], "allowScreen": true, "shotMs": 735, "settleMs": 1550 },
-    { "id": "close", "label": "关闭物品栏", "steps": ["+Escape", 110, "-Escape"], "allowScreen": true, "shotMs": 570, "settleMs": 1300 }
+    {
+      "id": "initial",
+      "label": "初始状态",
+      "steps": [],
+      "settleMs": 2000,
+      "checks": ["画面符合预期"]
+    }
   ]
 }
