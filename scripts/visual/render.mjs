@@ -111,6 +111,23 @@ function annotate(t, entry = {}) {
     valid(c.note === undefined || typeof c.note === 'string', '说明应为文字');
     if (c.atMs !== undefined) valid(time(c.atMs) && c.atMs < t.endMs - t.startMs, '检查点时刻超出片段范围');
   }
+  if (t.cues !== undefined) {
+    const unit = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
+    valid(
+      Array.isArray(t.cues) &&
+        t.cues.every(
+          (cue, i) =>
+            cue &&
+            time(cue.atMs) &&
+            cue.atMs < t.endMs - t.startMs &&
+            (!i || cue.atMs >= t.cues[i - 1].atMs) &&
+            (cue.text === undefined || text(cue.text)) &&
+            (cue.button === undefined || [1, 2, 3, 4, 5].includes(cue.button)) &&
+            ((unit(cue.x) && unit(cue.y)) || (cue.x === undefined && cue.y === undefined && cue.button === undefined && text(cue.text))),
+        ),
+      'cues 需按段内时间排序，包含文字或 0–1 的窗口坐标',
+    );
+  }
   if (t.history !== undefined) t.metrics = metrics(t);
   else delete t.metrics;
   if (t.shotMs !== undefined) valid(time(t.shotMs) && t.shotMs < t.endMs - t.startMs, '截图时间须在本段内');
@@ -145,6 +162,74 @@ function timeline(run, notes, duration, recorded) {
     last = t.endMs;
   }
   return duration || last;
+}
+
+function fillPage(page, view) {
+  const html = page.replace(
+    /(id="report">)\s*null\s*(<\/script>)/,
+    (_, start, end) => start + JSON.stringify(view).replaceAll('<', '\\u003c') + end,
+  );
+  valid(html !== page, 'HTML 模板中缺少报告数据位置');
+  return html;
+}
+
+// 仅显式选择 --card 时写入独立的本地卡片区。只打包画面与复核文案，不传轨迹、日志或磁盘路径。
+async function card(page, view, out) {
+  const { resolvePaths } = await import('../../dist/paths.js');
+  const limit = 12 * 1024 * 1024;
+  let remaining = limit;
+  async function asset(file) {
+    const path = join(out, file);
+    remaining -= Math.ceil((await stat(path)).size / 3) * 4;
+    valid(remaining >= 0, '卡片媒体过大，请缩短片段或使用本地报告');
+    const type = file === 'review.mp4' ? 'video/mp4' : 'image/' + extname(file).slice(1).replace(/^jpg$/, 'jpeg');
+    return 'data:' + type + ';base64,' + (await readFile(path, 'base64'));
+  }
+  const copy = {
+    title: view.title,
+    summary: view.summary,
+    compact: true,
+    durationMs: view.durationMs,
+    video: view.video ? await asset(view.video) : null,
+    trials: [],
+  };
+  for (const t of view.trials) {
+    const { label, startMs, endMs, verdict, note } = t;
+    const checks = t.checks.map(({ label, note, verdict, atMs }) => ({ label, note, verdict, atMs }));
+    const cues = t.cues?.map(({ atMs, x, y, text, button }) => ({ atMs, x, y, text, button }));
+    const frames = [];
+    if (!view.video) for (const f of t.frames) frames.push({ file: await asset(f.file), name: f.file, phase: f.phase, atMs: f.atMs });
+    copy.trials.push({ label, startMs, endMs, verdict, note, checks, cues, frames });
+  }
+  const payload = JSON.stringify(copy);
+  valid(Buffer.byteLength(payload) <= limit, '卡片超过 12 MiB，请缩短片段或使用本地报告');
+  const id = createHash('sha256').update(payload).digest('hex');
+  const dir = join(resolvePaths().home, 'review-cards');
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, id + '.json');
+  try {
+    await writeFile(path, payload, { flag: 'wx', mode: 0o600 });
+  } catch (e) {
+    if (e.code !== 'EEXIST' || !(await lstat(path)).isFile() || (await digest(path)) !== id) throw e;
+  }
+  const html = fillPage(page, copy);
+  await writeFile(join(out, 'card.html'), html);
+  // 聊天内联视图使用同一播放器。片段在独立的宿主沙箱运行，使用实际容器宽度。
+  const css =
+    page
+      .split('<style>')[1]
+      .split('</style>')[0]
+      .replace(':root {', '#calcite-inline-review {')
+      .replace(/^(\s*)body\b/gm, '$1#calcite-inline-review') +
+    '\n#calcite-inline-review{min-height:0;display:block;padding:0;background:transparent}';
+  const body = html
+    .split('<body>')[1]
+    .split('</body>')[0]
+    .replace('<script type="text/javascript">', '<script type="text/javascript">(()=>{')
+    .replace(/<\/script>\s*$/, '})();</script>');
+  const inline = '<div id="calcite-inline-review" data-host="inline"><style>' + css + '</style>' + body + '</div>';
+  if (Buffer.byteLength(inline) < 1000000) await writeFile(join(out, 'inline.html'), inline);
+  console.log('reviewId ' + id);
 }
 
 async function render(input, opts) {
@@ -256,7 +341,7 @@ async function render(input, opts) {
     durationMs: run.durationMs,
     gaps: run.gaps,
     evidence: true,
-    trials: run.trials.map(({ label, startMs, endMs, checks, verdict, note, detail, inputs, frames, fps, metrics }) => ({
+    trials: run.trials.map(({ label, startMs, endMs, checks, verdict, note, detail, inputs, frames, fps, metrics, cues }) => ({
       label,
       startMs,
       endMs,
@@ -266,20 +351,17 @@ async function render(input, opts) {
       detail,
       frames,
       inputs,
+      cues,
       fps,
       metrics,
     })),
   };
   const page = await readFile(template, 'utf8');
-  const html = page.replace(
-    /(id="report">)\s*null\s*(<\/script>)/,
-    (_, start, end) => start + JSON.stringify(view).replaceAll('<', '\\u003c') + end,
-  );
-  valid(page !== html, 'HTML 模板中缺少报告数据位置');
-  await writeFile(join(out, 'index.html'), html);
+  await writeFile(join(out, 'index.html'), fillPage(page, view));
   await writeFile(join(out, 'evidence.json'), JSON.stringify(run, null, 2));
   if (opts.pack) await pack(out, [...files, 'index.html', 'evidence.json']);
   console.log(join(out, 'index.html'));
+  if (opts.card) await card(page, view, out);
 }
 
 // 旧版记录的 .start 是进程启动时刻，保留偏移提示供人工核对。
@@ -336,6 +418,7 @@ cli
   .requiredOption('--out <directory>', 'new output directory')
   .option('--notes <file>', 'annotations by ID (YAML or JSON)')
   .option('--evidence <mode>', 'screenshots, video or both')
+  .option('--card', 'prepare a self-contained local card and an ID for show_visual_review')
   .option('--pack', 'include a ZIP with the report and selected evidence')
   .action(render);
 cli

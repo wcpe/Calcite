@@ -12,6 +12,7 @@ import { registerItemTools } from './items.js';
 import { registerLifecycleTools } from './lifecycle.js';
 import { registerObserveTools } from './observe.js';
 import type { ToolContext } from './shared.js';
+import { registerVisualTools } from './visual.js';
 import { BackgroundTasks } from './tasks.js';
 
 export interface McpOptions {
@@ -41,6 +42,7 @@ export function createMcpServer(opts: McpOptions = {}): { server: McpServer; man
   const ctx: ToolContext = { server, manager, paths: resolvePaths(), tasks: new BackgroundTasks(), defaults: opts.defaults ?? {} };
   registerLifecycleTools(ctx);
   registerObserveTools(ctx);
+  registerVisualTools(ctx);
   registerActTools(ctx);
   registerItemTools(ctx);
   registerExtensionTools(ctx);

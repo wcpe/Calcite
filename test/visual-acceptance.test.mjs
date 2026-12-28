@@ -126,6 +126,14 @@ test('preflight rejects conflicting plans and unbalanced inputs before opening a
   assert.deepEqual(await readdir(root), ['plan.json']);
 });
 
+test('mouse moves require explicit screen access and relative coordinates', () => {
+  const trial = { id: 'one', label: '一', allowScreen: true, steps: [{ move: [0, 0.5] }, '+mouse1', 100, '-mouse1'] };
+  validateTrial(trial, new Set());
+  assert.throws(() => validateTrial({ ...trial, allowScreen: false }, new Set()), /allowScreen/);
+  for (const move of [[-1, 0], [0.6, 2], [0.4], [0.5, '1'], null])
+    assert.throws(() => validateTrial({ ...trial, steps: [{ move }] }, new Set()), /move/);
+});
+
 test('capture accepts arbitrary checks without pre-filling results or requiring input', () => {
   const t = { id: 'status', label: '状态', steps: [], checks: ['内容完整'], pauseBefore: '确认视图' };
   validateTrial(t, new Set());
@@ -235,6 +243,7 @@ test('standalone manifests work with local screenshots, user-defined checks and 
     const result = visual('render', path, '--out', out);
     assert.equal(result.status, 0, result.stderr);
     const html = await readFile(join(out, 'index.html'), 'utf8');
+    assert.ok(!(await readdir(out)).includes('card.html'));
     assert.doesNotMatch(html, /<script>alert/);
     const view = JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]);
     assert.equal(view.summary, report.summary);
@@ -252,6 +261,16 @@ test('rejects ambiguous verdicts, invalid timing, missing media and path travers
     [[{ ...row, checks: ['a'], verdict: '通过' }], /逐项/],
     [[{ ...row, checks: [{ label: 'a', atMs: 200 }] }], /时刻/],
     [[row, row], /重叠/],
+    ...[
+      [{ atMs: 0, x: 2, y: 0.7 }],
+      [{ atMs: 5, x: 0.5 }],
+      [{ atMs: 200, text: 'a' }],
+      [
+        { atMs: 10, text: 'a' },
+        { atMs: 5, text: 'b' },
+      ],
+      [{ atMs: 0, button: 0, x: 0, y: 1 }],
+    ].map((cues) => [[{ ...row, cues }], /cues/]),
     [[row], /本地截图/],
     [[{ ...row, screenshots: ['../secret.png'] }], /相对路径/],
     [[{ ...row, screenshots: ['https://example.invalid/test.png'] }], /相对路径/],
@@ -260,5 +279,40 @@ test('rejects ambiguous verdicts, invalid timing, missing media and path travers
     const result = visual('render', path, '--out', join(root, 'case-' + i));
     assert.equal(result.status, 1);
     assert.match(result.stderr, pattern);
+  }
+});
+
+test('opt-in review card embeds local media and cues without input history or server metadata', async (t) => {
+  const dir = await tempDir(t, 'visual-card-');
+  const out = join(dir, 'out');
+  const path = join(dir, 'manifest.json');
+  const file = 'private.png';
+  await writeFile(join(dir, file), Buffer.from('89504e470d0a1a0a', 'hex'));
+  const cues = [
+    { atMs: 0, x: 0.2, y: 0.6, button: 1 },
+    { atMs: 10, text: '</script><script>alert(1)</script>' },
+  ];
+  await writeFile(
+    path,
+    JSON.stringify({
+      title: '示例',
+      trials: [{ label: '初始', screenshots: [file], inputs: ['private key'], server: { response: 'private receipt' }, cues }],
+    }),
+  );
+  const result = spawnSync(process.execPath, [cli, 'visual', 'render', path, '--card', '--out', out], {
+    encoding: 'utf8',
+    env: { ...process.env, CALCITE_HOME: dir },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const id = result.stdout.match(/reviewId ([0-9a-f]{64})/)[1];
+  const data = JSON.parse(await readFile(join(dir, 'review-cards', id + '.json'), 'utf8'));
+  assert.deepEqual(data.trials[0].cues, cues);
+  assert.match(data.trials[0].frames[0].file, /^data:image\/png;base64,/);
+  assert.doesNotMatch(JSON.stringify(data), /private/);
+  for (const name of ['card.html', 'inline.html']) {
+    const html = await readFile(join(out, name), 'utf8');
+    assert.doesNotMatch(html, /<script>alert/);
+    assert.deepEqual(JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]), data);
+    if (name === 'inline.html') assert.doesNotMatch(html, /<(?:html|head|body)(?:>| )/i);
   }
 });

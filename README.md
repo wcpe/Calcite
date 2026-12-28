@@ -131,6 +131,8 @@ calcite visual render review.yaml --out preview
 
 打开 `preview/index.html`。点击检查项跳转，播放时跟随当前片段。按 [复核说明](skills/calcite-visual-acceptance/references/evidence.md) 检查画面和数据后，可用新的输出目录加 `--pack` 打包。
 
+点击时间轴或检查项跳转，可在全片、当前步骤和自选 A–B 范围内循环、变速和暂停。视频可标记鼠标焦点和步骤提示。确认允许展示素材后，用 `calcite visual render review.yaml --out share --card` 生成独立卡片。将输出的 `reviewId` 传给同一运行库的 MCP 工具 `show_visual_review` 可在支持的宿主中展示，点击封面优先打开宿主弹窗，缺少接口时在卡片内播放。详见 [播放与卡片交付](skills/calcite-visual-acceptance/references/evidence.md#播放与卡片交付)。
+
 需要真机采集时，按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 确认实例空闲且允许创建测试存档。示例仅观察，按需编排 `trials`、`steps` 和 `checks`。支持 `screenshots`、`video`、`both`。
 
 ```bash

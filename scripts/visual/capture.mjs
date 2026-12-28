@@ -13,7 +13,8 @@ const check = (ok, msg) => {
 const integer = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
 const clock = () => Math.round(performance.now());
 
-function validate(steps) {
+const unit = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
+function validate(steps, allowScreen) {
   check(Array.isArray(steps) && steps.length <= 160, '输入序列过长或无效');
   const held = new Set();
   let delay = 0;
@@ -21,6 +22,13 @@ function validate(steps) {
     if (typeof step === 'number') {
       check(integer(step, 0, 15000), '等待时间应为 0–15000 毫秒');
       delay += step;
+      continue;
+    }
+    if (step && typeof step === 'object') {
+      check(
+        allowScreen && Object.keys(step).length === 1 && Array.isArray(step.move) && step.move.length === 2 && step.move.every(unit),
+        '移动鼠标需要 allowScreen 和 move: [x, y]，坐标范围 0–1',
+      );
       continue;
     }
     const match = typeof step === 'string' && /^([+-])([a-zA-Z0-9_]+|mouse[1-5])$/.exec(step);
@@ -39,7 +47,7 @@ export function validateTrial({ id, label, steps, settleMs = 1600, shotMs, allow
   check(typeof allowScreen === 'boolean', 'allowScreen 必须是布尔值');
   check(Array.isArray(checks) && checks.every((item) => typeof item === 'string' && item.trim()), '采集计划的 checks 应为检查项名称列表');
   check(pauseBefore === undefined || (typeof pauseBefore === 'string' && pauseBefore.trim()), 'pauseBefore 应为复核提示');
-  validate(steps);
+  validate(steps, allowScreen);
   const total = steps.reduce((n, step) => n + (typeof step === 'number' ? step : 0), settleMs);
   check(shotMs === undefined || integer(shotMs, 0, total - 1), 'shotMs 必须在本段观察时长内');
   ids.add(id);
@@ -81,6 +89,26 @@ export async function record(bot, config, scenario) {
   async function focused() {
     ensureLive();
     check(Number(await xdo('getwindowfocus')) === Number(windowId), '焦点不在指定的游戏窗口');
+  }
+  // 只保留目标窗口内的相对坐标，避免把桌面位置带入验收材料。
+  const fields = (output) => Object.fromEntries([...output.matchAll(/^(\w+)=(-?\d+)$/gm)].map(([, key, value]) => [key, Number(value)]));
+  let region;
+  async function geometry() {
+    const { X: x, Y: y, WIDTH: width, HEIGHT: height } = fields(await xdo('getwindowgeometry', '--shell', String(windowId)));
+    check([x, y, width, height].every(Number.isInteger) && width > 1 && height > 1, '无法核对窗口范围');
+    if (region)
+      check(
+        x === region.x && y === region.y && Math.abs(region.width - width) <= 1 && Math.abs(region.height - height) <= 1,
+        '录制窗口位置或尺寸发生变化',
+      );
+    return region ?? { x, y, width, height };
+  }
+  async function pointer(box) {
+    const { X, Y } = fields(await xdo('getmouselocation', '--shell'));
+    const x = (X - box.x) / (box.width - 1),
+      y = (Y - box.y) / (box.height - 1);
+    check(unit(x) && unit(y), '鼠标不在指定窗口内');
+    return { x: +x.toFixed(5), y: +y.toFixed(5) };
   }
   let dimension;
   async function state(allowScreen) {
@@ -153,6 +181,7 @@ export async function record(bot, config, scenario) {
     running = true;
     const history = [],
       events = [],
+      cues = [],
       images = [];
     // 仅截图模式直接读游戏帧缓冲。录屏时从原片取帧，避免截图请求延迟输入采样。
     const snap = async (phase) => {
@@ -186,14 +215,41 @@ export async function record(bot, config, scenario) {
       const cancel = new AbortController();
       let inputMs, inputError;
       const act = (async () => {
+        let targetScreen = before.screen;
         for (const step of steps) {
           if (cancel.signal.aborted) return;
           ensureLive();
           if (typeof step === 'number') await sleep(step, undefined, { signal: cancel.signal });
-          else {
+          else if (typeof step === 'object') {
+            await focused();
+            targetScreen = (await state(allowScreen)).screen;
+            check(targetScreen, '界面已关闭，停止移动鼠标');
+            const box = await geometry();
+            const [x, y] = step.move;
+            await focused();
+            if (cancel.signal.aborted) return;
+            await xdo(
+              'mousemove',
+              '--window',
+              String(windowId),
+              String(Math.round(x * (box.width - 1))),
+              String(Math.round(y * (box.height - 1))),
+            );
+            const point = await pointer(box);
+            cues.push({ atMs: ms() - startMs, ...point });
+          } else {
+            let point;
+            if (/^\+mouse[1-5]$/.test(step)) {
+              await focused();
+              const screen = (await state(allowScreen)).screen;
+              if (targetScreen) check(screen === targetScreen, '目标界面变化，停止点击');
+              point = await pointer(await geometry());
+            }
             if (step[0] === '+') await focused();
             if (cancel.signal.aborted) return;
+            const atMs = ms() - startMs;
             await send(step[0] === '+', step.slice(1));
+            if (point) cues.push({ atMs, ...point, button: Number(step.at(-1)) });
             events.push([ms() - startMs, step]);
           }
         }
@@ -233,6 +289,7 @@ export async function record(bot, config, scenario) {
         images,
         inputs: steps,
         events,
+        cues,
         screens,
         history,
         fps: before.fps,
@@ -264,6 +321,7 @@ export async function record(bot, config, scenario) {
       });
       recording = true;
       check(!status.region.fullScreen && Number(status.region.windowId) === Number(windowId), '窗口与预期不符');
+      region = status.region;
       journal.startedAt = new Date(status.startedAt).toISOString();
       origin = clock() - (Date.now() - status.startedAt);
     } else {

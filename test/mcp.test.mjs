@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -85,4 +88,36 @@ test('account tools work against an empty store', async (t) => {
     error: true,
     text: '[unknown_account] No stored account named "ghost"',
   });
+});
+
+test('visual review registers both templates, shares only approved media in metadata and rejects changed cards', async (t) => {
+  const { mcp, call } = await connected(t);
+  const tool = (await mcp.listTools()).tools.find((t) => t.name === 'show_visual_review');
+  const card = tool._meta.ui.resourceUri;
+  assert.equal(card, tool._meta['openai/outputTemplate']);
+  for (const role of ['card', 'modal']) {
+    const uri = card.replace('review-card-', 'review-' + role + '-');
+    const {
+      contents: [resource],
+    } = await mcp.readResource({ uri });
+    assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
+    assert.ok(resource.text.includes('data-host="' + role + '"'));
+    assert.ok(resource.text.includes('data-modal="' + card.replace('review-card-', 'review-modal-') + '"'));
+    assert.match(resource.text, /requestModal\(/);
+    assert.match(resource.text, /ui\/download-file/);
+  }
+  const dir = join(process.env.CALCITE_HOME, 'review-cards');
+  await mkdir(dir);
+  const payload = JSON.stringify({ title: 'private review text', trials: [{ frames: [] }] });
+  const reviewId = createHash('sha256').update(payload).digest('hex');
+  const file = join(dir, reviewId + '.json');
+  assert.ok((await call(tool.name, { reviewId: '../file' })).error);
+  assert.ok((await call(tool.name, { reviewId })).error);
+  await writeFile(file, payload);
+  const r = await mcp.callTool({ name: tool.name, arguments: { reviewId } });
+  assert.deepEqual(r.structuredContent, { reviewId });
+  assert.doesNotMatch(JSON.stringify(r.content), /private review text/);
+  assert.deepEqual(r._meta.calciteReview, JSON.parse(payload));
+  await writeFile(file, payload + ' ');
+  assert.ok((await call(tool.name, { reviewId })).error);
 });
