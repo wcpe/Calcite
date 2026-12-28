@@ -22,8 +22,8 @@
         --muted: #666d76;
         --line: #e5e7e9;
         --accent: #116c55;
-        --green: #278658;
-        --red: #c53933;
+        --green: #459e53;
+        --red: #de5447;
       }
       body,
       h1,
@@ -36,7 +36,7 @@
         min-height: 100dvh;
         display: grid;
         place-items: center;
-        padding: clamp(10px, 2vw, 34px);
+        padding: clamp(6px, 0.85vw, 18px);
       }
       body.drag main {
         outline: 3px dashed var(--accent);
@@ -113,7 +113,7 @@
         background: white;
         border-radius: 22px;
         border: 1px solid #dddfe2;
-        padding: clamp(16px, 2vw, 32px);
+        padding: clamp(14px, 1.6vw, 26px);
         width: 100%;
         max-width: 1580px;
         min-width: 0;
@@ -130,7 +130,7 @@
         gap: 10px;
       }
       header {
-        margin-bottom: clamp(15px, 1.8vw, 26px);
+        margin-bottom: clamp(12px, 1.5vw, 23px);
       }
       header > svg {
         color: var(--muted);
@@ -142,8 +142,8 @@
       }
       .body {
         display: grid;
-        grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr);
-        gap: clamp(22px, 3vw, 54px);
+        grid-template-columns: minmax(0, 1.61fr) minmax(312px, 1fr);
+        gap: clamp(20px, 3vw, 56px);
       }
       #stage {
         min-width: 0;
@@ -158,10 +158,15 @@
         place-items: center;
         background: #161819;
         color: white;
-        aspect-ratio: 16/9;
-        max-height: 63dvh;
+        aspect-ratio: var(--ratio, 16/9);
         width: 100%;
         margin: auto;
+      }
+      /* 同时约束宽高，避免矮窗口挤压画面后出现左右黑边。 */
+      @media (min-width: 851px) {
+        body:not([data-host]) #stage:not(.wide):not(:fullscreen) #screen {
+          max-width: calc(max(300px, 100dvh - 174px) * var(--ratio, 16/9));
+        }
       }
       video,
       #still,
@@ -244,7 +249,8 @@
         height: 100%;
         background: var(--tone, #9aa4b2);
         opacity: 0.34;
-        border-right: 3px solid white;
+        border-radius: 6px;
+        border-right: 2px solid white;
       }
       .segment.current {
         opacity: 0.8;
@@ -507,20 +513,27 @@
         overflow-wrap: anywhere;
       }
       #items {
-        margin-top: 20px;
+        margin-top: 10px;
         padding: 0 5px 2px 0;
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
         overscroll-behavior: contain;
         scrollbar-gutter: stable;
-        scrollbar-color: #b7c5c0 transparent;
+        scrollbar-color: #d7dcd9 transparent;
         overflow-anchor: none;
         scroll-padding: 4px;
         scrollbar-width: thin;
       }
       .chapter {
-        padding-bottom: 12px;
+        padding-bottom: 14px;
+        --inset: 11px;
+        --indent: 17px;
+        --gap: 10px;
+        --step-color: #61676c;
+      }
+      .chapter:last-child {
+        padding-bottom: 0;
       }
       .step,
       .check {
@@ -529,50 +542,54 @@
         text-align: left;
         width: 100%;
         justify-content: flex-start;
-        gap: 12px;
+        gap: var(--gap);
         overflow-wrap: anywhere;
         white-space: pre-line;
+        border-radius: 10px;
+        transition:
+          background-color 0.16s,
+          color 0.16s;
       }
       .step {
-        padding: 12px 13px;
-        font-size: 16px;
-        font-weight: 550;
+        padding: 9px var(--inset);
+        color: var(--step-color);
+        font-size: 15px;
+        line-height: 1.45;
+        font-weight: 500;
       }
-      .step-index {
+      .step-icon {
         display: grid;
         place-items: center;
-        flex: 0 0 21px;
-        height: 21px;
-        background: #eff2f4;
-        color: #58646e;
-        border-radius: 6px;
-        font-size: 12px;
-        font-weight: 650;
-        font-variant-numeric: tabular-nums;
+        flex: 0 0 20px;
+        height: 22px;
+        color: #969b9e;
       }
-      #items .chapter:last-child {
-        padding-bottom: 0;
+      .step-icon svg {
+        width: 20px;
+        height: 20px;
+        stroke-width: 1.7;
+      }
+      .step-icon path {
+        fill: color-mix(in srgb, currentColor 9%, transparent);
+      }
+      .chapter.current .step-icon {
+        color: #366b51;
       }
       #items .current > .step {
-        color: var(--accent);
-        background: #e7f4ef;
-        box-shadow: inset 3px 0 var(--accent);
+        color: #222826;
+        background: #f1f3f2;
       }
       #items .current > .step .timestamp,
       #items .check[aria-current='time'] .timestamp {
-        color: var(--accent);
-        font-weight: 600;
+        color: #45624e;
       }
-      #items .current > .children {
-        border-color: #9ecfbf;
+      .step:hover,
+      .check:hover {
+        background: #f5f6f5;
       }
       .check[aria-current='time'] {
-        background: #f0f7f4;
-        color: #194f41;
-        font-weight: 500;
-      }
-      .check[aria-current='time']:before {
-        border-color: #9ecfbf;
+        background: #f0f8f2;
+        color: #233f2c;
       }
       #items .step > span,
       #items .check > span {
@@ -585,54 +602,60 @@
       #items :focus-visible {
         outline-offset: -2px;
       }
-
       .chapter.current.pinned > .step {
         position: sticky;
         top: 0;
         z-index: 1;
       }
-
-      .current > .step .step-index {
-        color: white;
-        background: var(--accent);
-      }
       .timestamp {
-        font-size: 12px;
+        font:
+          12px/1.6 system-ui,
+          sans-serif;
         font-variant-numeric: tabular-nums;
-        color: var(--muted);
-        margin: 4px 0 0 auto;
+        color: #858b90;
+        margin: 2px 0 0 auto;
       }
       .step small,
       .check small {
         display: block;
-        line-height: 1.55;
+        line-height: 1.45;
         margin-top: 3px;
+        font-size: 13px;
+        color: #85898d;
       }
       .children {
-        margin-left: 21px;
-        padding: 3px 0 1px 14px;
-        border-left: 1px solid var(--line);
+        margin-left: calc(var(--inset) + 9px);
+        padding: 3px 0 0 var(--indent);
+        position: relative;
       }
       .check {
         position: relative;
-        padding: 9px 7px;
-        color: #454a51;
+        padding: 9px 6px;
+        color: #555b5f;
         font-size: 14px;
+        line-height: 1.55;
       }
-      .check:before {
+      .check:before,
+      .check:not(:last-child):after {
         content: '';
         position: absolute;
-        left: -15px;
-        width: 13px;
+        left: calc(-1 * var(--indent));
         top: 0;
-        height: 18px;
-        border: solid var(--line);
+        height: 20px;
+        width: calc(var(--indent) - 2px);
+        border: solid #e7e9e8;
         border-width: 0 0 1px 1px;
-        border-radius: 0 0 0 8px;
+        border-bottom-left-radius: 9px;
+      }
+      .check:not(:last-child):after {
+        width: 0;
+        height: 100%;
+        border-width: 0 0 0 1px;
+        border-radius: 0;
       }
       .mark {
-        color: var(--tone, #687582);
-        background: color-mix(in srgb, currentColor 11%, white);
+        color: white;
+        background: var(--tone, #8a9299);
         border-radius: 50%;
         width: 17px;
         height: 17px;
@@ -640,14 +663,82 @@
         place-items: center;
         margin-top: 2px;
       }
+      .check[data-state='通过'] .mark {
+        background: #68b978;
+      }
       .mark svg {
         width: 13px;
         height: 13px;
-        stroke-width: 2.6;
+        stroke-width: 2.5;
       }
       .check[aria-current='time'] .mark {
-        background: var(--tone, #687582);
-        color: white;
+        background: var(--tone, #697580);
+      }
+      .check .timestamp {
+        opacity: 0;
+      }
+      .check:is(:hover, :focus-visible, [aria-current='time']) .timestamp {
+        opacity: 1;
+      }
+      #context:empty {
+        display: none;
+      }
+      .context {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 10px;
+        color: #707678;
+        font-size: 13px;
+        padding: 7px 9px;
+        margin-top: 12px;
+        line-height: 1.5;
+      }
+      .context svg {
+        width: 18px;
+        height: 18px;
+        color: #909699;
+        stroke-width: 1.65;
+      }
+      .context span {
+        overflow-wrap: anywhere;
+      }
+      .context strong {
+        font-weight: 500;
+        color: #a25912;
+      }
+      #message:empty {
+        display: none;
+      }
+      #workspace:not(.compact) header > svg {
+        display: none;
+      }
+      #workspace:not(.compact) header h1 {
+        font-weight: 550;
+        letter-spacing: 0;
+        font-size: clamp(17px, 1.55vw, 23px);
+      }
+      #workspace:not(.compact) #close {
+        color: #6c7176;
+      }
+      .controls svg {
+        stroke-width: 1.6;
+      }
+      .controls #loop svg {
+        width: 19px;
+      }
+      #workspace:not(.compact) #screen {
+        border-radius: 4px;
+      }
+      #workspace:not(.compact) .controls {
+        color: #686e74;
+      }
+      #workspace:not(.compact) .stats {
+        gap: 6px 14px;
+      }
+      #workspace:not(.compact) .stats .dot {
+        width: 9px;
+        height: 9px;
       }
       details {
         margin-top: 14px;
@@ -814,9 +905,6 @@
           max-height: none;
         }
 
-        #screen {
-          max-height: 55dvh;
-        }
         body {
           align-items: start;
         }
@@ -1052,7 +1140,7 @@
       [data-host] main {
         max-width: none;
         box-shadow: none;
-        padding: 12px;
+        padding: clamp(10px, 1.7vw, 22px);
       }
       [data-host] header {
         margin-bottom: 10px;
@@ -1062,7 +1150,7 @@
         font-size: 17px;
       }
       [data-host] .body {
-        gap: 14px;
+        gap: clamp(16px, 2.8vw, 40px);
       }
       [data-host] #screen {
         max-height: none;
@@ -1087,9 +1175,9 @@
           gap: 7px;
         }
         .step small {
-          display: inline-block;
-          font-size: 11px;
-          margin: 0 0 0 7px;
+          font-size: 12px;
+          display: block;
+          margin-top: 2px;
         }
         .check {
           padding: 5px;
@@ -1098,19 +1186,21 @@
         }
         .chapter {
           padding-bottom: 7px;
+          --inset: 8px;
+          --indent: 12px;
+          --gap: 8px;
         }
-        .children {
-          padding-left: 9px;
-          margin-left: 15px;
+        .context {
+          margin-top: 6px;
+          padding-block: 5px;
+          font-size: 12px;
         }
         .timestamp {
           font-size: 11px;
         }
 
         #items .check:before {
-          height: 12px;
-          left: -10px;
-          width: 9px;
+          height: 15px;
         }
         .stats {
           gap: 5px 12px;
@@ -1439,6 +1529,7 @@
         <aside>
           <div id="stats" class="stats"></div>
           <p id="summary"></p>
+          <div class="context" id="context"></div>
           <div id="items" role="region" aria-label="验收步骤"></div>
           <div id="editor" hidden>
             <label>报告标题<input id="name" /></label>
@@ -1482,11 +1573,20 @@
       const host = root.dataset.host;
       const widget = host === 'card' || host === 'modal';
       const $ = (id) => root.querySelector('#' + id);
+      const workspace = $('workspace');
       let hostCaps = {},
         reviewId,
         modalBusy = false,
         hostSeq = 0;
       const pending = new Map();
+      // 宿主切换卡片时，已移除节点仍可能收到最后一次尺寸通知。
+      function watchSize(element, repaint) {
+        const observer = new ResizeObserver(() => {
+          if (!element.isConnected) return observer.disconnect();
+          repaint();
+        });
+        observer.observe(element);
+      }
       function notify(method, params = {}) {
         window.parent.postMessage({ jsonrpc: '2.0', method, params }, '*');
       }
@@ -1519,7 +1619,12 @@
           !Array.isArray(value.trials) ||
           !value.trials.length ||
           !value.trials.every((t) => Array.isArray(t.frames) && t.frames.every(isImage)) ||
-          (value.video && !/^data:video\/mp4;base64,/.test(value.video))
+          (value.video && !/^data:video\/mp4;base64,/.test(value.video)) ||
+          (value.webm && !/^data:video\/webm;base64,/.test(value.webm)) ||
+          (value.stills &&
+            (!Array.isArray(value.stills) ||
+              value.stills.length !== value.trials.length ||
+              !value.stills.every((file) => isImage({ file }))))
         )
           return status('无效的卡片素材');
         reviewId = result?.structuredContent?.reviewId ?? bridge?.toolOutput?.reviewId;
@@ -1573,9 +1678,11 @@
             .then((result) => {
               hostCaps = result.hostCapabilities ?? {};
               notify('ui/notifications/initialized');
-              new ResizeObserver(() =>
-                notify('ui/notifications/size-changed', { height: Math.ceil(root.getBoundingClientRect().height) }),
-              ).observe(root);
+              watchSize(root, () =>
+                notify('ui/notifications/size-changed', {
+                  height: Math.ceil(root.getBoundingClientRect().height),
+                }),
+              );
             })
             .catch(() => {
               if (!data) status('宿主未提供卡片数据，请打开报告目录的 card.html。');
@@ -1626,6 +1733,9 @@
         return node;
       }
       const paths = {
+        tube: 'M15 3l6 6M16.5 4.5 3.9 17.1a2.1 2.1 0 0 0 3 3L19.5 7.5M8 13h6M11 10l1.2 1.2M13.5 7.5l1.2 1.2',
+        action:
+          'M10 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M6 7.5h.1m3 0h.1m3 0h.1M13 12l8 3-3.6 1.5-1.6 3.8zM17.5 16.8l3.7 3.7',
         down: 'M6 9l6 6 6-6',
         check: 'M5 12l4 4 10-10',
         autoZoom: 'M20.5 20.5 16 16M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M7 10h6m-3-3v6',
@@ -1637,9 +1747,9 @@
         next: 'M19 5v14M5 5l11 7-11 7z',
         play: 'M6 4v16l13-8z',
         pause: 'M6 5h3v14H6zM15 5h3v14h-3z',
-        loop: 'M5 7h11a6 6 0 0 1 0 12H8a5 5 0 0 1-5-5M9 3 5 7l4 4',
+        loop: 'M4 10a8.3 8.3 0 0 1 14.2-3L21 10M21 5v5h-5M20 14a8.3 8.3 0 0 1-14.2 3L3 14m0 5v-5h5',
         download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
-        expand: 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6',
+        expand: 'M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7',
         close: 'M5 5l14 14M5 19 19 5',
         pending: 'M12 5v7l5 3',
         missing: 'M12 5v9m0 4v1',
@@ -1691,12 +1801,25 @@
       function status(message = '') {
         $('message').textContent = message;
       }
+      function mediaLabel(info, video) {
+        if (!video) return '截图';
+        if (!info?.width || !info?.height) return '视频';
+        const size = info.width + ' × ' + info.height;
+        return Number.isFinite(info.fps) ? size + ' · ' + info.fps + ' FPS' : size;
+      }
       function updateTitle() {
         document.title = $('title').textContent = data.title || '可视化验收';
-        const videoInfo = data.videoInfo;
-        const quality = videoInfo ? videoInfo.width + '×' + videoInfo.height + ' · ' + Number(videoInfo.fps.toFixed(1)) + ' FPS' : '';
-        $('summary').textContent = [quality, data.lowFps ? '游戏低帧率' : '', data.summary].filter(Boolean).join(' · ');
-        $('summary').hidden = editing || !$('summary').textContent;
+        $('summary').textContent = data.summary || '';
+        $('summary').hidden = editing || !data.summary;
+        const context = $('context');
+        context.hidden = editing;
+        const label = el(
+          'span',
+          null,
+          'Calcite · ' + (mediaFailed ? ($('still').hidden ? '视频不可用' : '步骤截图') : mediaLabel(data.videoInfo, data.video)),
+        );
+        if (data.lowFps) label.append(' · ', el('strong', null, '游戏低帧率'));
+        context.replaceChildren(icon('action'), label);
       }
       function overview() {
         updateTitle();
@@ -1748,8 +1871,10 @@
           const list = checks(t);
           const label = el('span', null, t.label);
           const n = list.filter((c) => c.verdict === '通过').length;
-          label.append(el('small', null, n + ' / ' + list.length + ' 通过'));
-          const badge = el('span', 'step-index', String(i + 1).padStart(2, '0'));
+          label.append(el('small', null, n + '/' + list.length + ' 通过'));
+          const badge = el('span', 'step-icon');
+          badge.append(icon('tube'));
+          badge.setAttribute('role', 'img');
           badge.setAttribute('aria-label', '第 ' + (i + 1) + ' 步');
           jump.append(badge, label);
           if (movie) jump.append(el('span', 'timestamp', stamp(t.startMs)));
@@ -1860,7 +1985,7 @@
         list.children[i].firstElementChild.setAttribute('aria-current', 'step');
         $('segments').querySelector('.current')?.classList.remove('current');
         $('segments').children[i].classList.add('current');
-        $('locate').lastElementChild.textContent = '第 ' + (i + 1) + ' / ' + data.trials.length + ' 步';
+        $('locate').lastElementChild.textContent = i + 1 + ' / ' + data.trials.length;
         $('locate').setAttribute('aria-label', '定位到第 ' + (i + 1) + ' 步，共 ' + data.trials.length + ' 步，' + t.label);
         $('thumbs').replaceChildren();
         $('thumbs').hidden = !t.frames?.length || (!movie && t.frames.length === 1);
@@ -2026,6 +2151,7 @@
         cancelAnimationFrame(transitionFrame);
         transition = { from: shown, start: performance.now() };
         function tick() {
+          if (!movie.isConnected) return;
           drawMotion(movie.currentTime * 1000);
           if (transition) transitionFrame = requestAnimationFrame(tick);
         }
@@ -2284,7 +2410,7 @@
         $('closeExport').hidden = true;
         try {
           const rows = data.trials.map(({ startMs, endMs, label, checks, cues }) => ({ startMs, endMs, label, checks, cues }));
-          exportedVideo = await recordEffects(data.video, structuredClone(rows), data.gaps, motion.mode, job.signal);
+          exportedVideo = await recordEffects(movie.currentSrc || movie.src, structuredClone(rows), data.gaps, motion.mode, job.signal);
           const save = $('saveAgain');
           save.href = URL.createObjectURL(exportedVideo);
           save.download = (data.preview ? 'preview' : 'review') + '-effects.' + exportedVideo.type.split('/')[1];
@@ -2347,11 +2473,13 @@
         return { idx, active, label };
       }
       function paint(ms, follow = false) {
+        if (!workspace.isConnected) return;
         const { idx, active, label } = chapterAt(data.trials, data.gaps, ms);
         const changed = current !== active;
         if (changed) showChapter(active);
         trackCheck(ms, changed, follow);
-        highlight(ms, idx, label);
+        if (mediaFailed) showFallback(active);
+        else highlight(ms, idx, label);
         $('position').value = ms;
         $('time').textContent = movie ? stamp(ms) : String(current + 1);
         $('total').textContent = '/ ' + (movie ? stamp(data.durationMs) : data.trials.length);
@@ -2386,13 +2514,14 @@
         seek(ms);
       }
       function seek(ms) {
-        if (movie) {
+        if (movie && !mediaFailed) {
           movie.currentTime = ms / 1000;
           updatePlayback();
         }
         paint(ms, true);
       }
       function updatePlayback() {
+        if (!workspace.isConnected || mediaFailed) return;
         const paused = !movie || movie.paused;
         $('bigPlay').hidden =
           !compact && (!movie || !paused || $('stage').classList.contains('marking') || (movie.currentTime > 0 && !movie.ended));
@@ -2414,11 +2543,14 @@
         updatePlayback();
       }
       function play() {
+        if (mediaFailed) return;
         const [a, b] = bounds();
         const ms = Math.round(movie.currentTime * 1000);
         if (ms < a || ms >= b - 1 || movie.ended) seek(a);
+        const source = movie.src;
         movie.play().catch((e) => {
-          if (e.name !== 'AbortError' && !movie.error) status('请点击播放，或检查浏览器的视频编码支持。');
+          if (e.name !== 'AbortError' && !movie.error && movie.src === source && !mediaFailed)
+            status('请点击播放，或检查浏览器的视频编码支持。');
         });
       }
       function expandLocal() {
@@ -2430,7 +2562,10 @@
           if (host === 'card' && typeof window.openai?.requestModal === 'function') return openHostModal();
           return expandLocal();
         }
-        if (!movie) zoom($('still').src);
+        if (mediaFailed) {
+          if (!$('still').hidden) zoom($('still').src);
+          else $('original').click();
+        } else if (!movie) zoom($('still').src);
         else if (movie.paused) play();
         else movie.pause();
       }
@@ -2499,7 +2634,7 @@
         };
       }
       $('original').onclick = $('saveAgain').onclick = hostDownload;
-      $('download').onclick = () => (movie ? exportWithEffects() : $('original').click());
+      $('download').onclick = () => (movie && !mediaFailed ? exportWithEffects() : $('original').click());
       function setWide(value) {
         $('stage').classList.toggle('wide', value);
         $('theater').setAttribute('aria-pressed', String(value));
@@ -2674,6 +2809,7 @@
         }
       };
       function sync() {
+        if (!movie.isConnected || mediaFailed) return;
         const ms = Math.round(movie.currentTime * 1000);
         const [a, b] = bounds();
         if (!movie.seeking && (!movie.paused || movie.ended) && ms >= b) {
@@ -2691,6 +2827,7 @@
         paint(ms, !movie.paused);
       }
       document.addEventListener('keydown', (e) => {
+        if (!workspace.isConnected) return;
         if (e.key === 'Escape' && owner) {
           e.preventDefault();
           closeMenu(true);
@@ -2728,9 +2865,99 @@
         paint(ms, true);
         updatePlayback();
       }
+      let mediaFailed = false;
+      function showFallback(index) {
+        const frames = data.trials[index]?.frames;
+        const image = data.stills?.[index] || (frames?.find((f) => f.phase === 'during') ?? frames?.[0])?.file;
+        const still = $('still');
+        still.hidden = !image;
+        if (image) still.src = image;
+        $('screen').setAttribute('aria-label', image ? '查看步骤截图' : '下载视频');
+      }
+      function playbackFailed() {
+        mediaFailed = true;
+        movie.hidden = true;
+        for (const id of [
+          'tools',
+          'play',
+          'bigPlay',
+          'spot',
+          'focus',
+          'autoZoom',
+          'zoomLevel',
+          'captions',
+          'caption',
+          'scope',
+          'speed',
+          'loop',
+          'downloadOptions',
+          'jumpFocus',
+          'seek',
+          'limits',
+        ]) {
+          const control = $(id);
+          if (control) control.hidden = true;
+        }
+        $('download').title = data.preview ? '下载预览视频' : '下载原始视频';
+        symbol('download');
+        showFallback(current);
+        updateTitle();
+        const hint = $('still').hidden ? '可下载视频或打开独立报告。' : '当前显示步骤截图，可点击右侧清单切换。';
+        status(
+          data.video === 'review.mp4'
+            ? '请确认完整报告已解压，且 review.mp4 与 index.html 在同一目录。' + hint
+            : '当前窗口无法播放内嵌视频。' + hint,
+        );
+      }
+      // 按需解码内嵌媒体。不同宿主允许的 URL 类型和视频编码不同，原片下载始终保留原始字节。
+      function* playbackSources(primary, backup) {
+        for (const src of [primary, backup]) {
+          if (!src) continue;
+          const header = /^data:(video\/(?:mp4|webm));base64,/.exec(src);
+          if (header && typeof URL.createObjectURL === 'function') {
+            try {
+              const binary = atob(src.slice(header[0].length));
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+              yield URL.createObjectURL(new Blob([bytes], { type: header[1] }));
+            } catch {
+              // 原数据仍可交给浏览器直接读取。
+            }
+          }
+          yield src;
+        }
+      }
+      function loadPlayback() {
+        const sources = playbackSources(data.video, data.webm);
+        let owned;
+        function release() {
+          if (owned) URL.revokeObjectURL(owned);
+          owned = null;
+        }
+        window.addEventListener('pagehide', (event) => {
+          if (!event.persisted) release();
+        });
+        function next() {
+          if (!workspace.isConnected) return;
+          const resume = !movie.paused;
+          const at = movie.currentTime;
+          const rate = movie.playbackRate;
+          release();
+          const { value, done } = sources.next();
+          if (done) return playbackFailed();
+          if (value.startsWith('blob:') && value !== data.video) owned = value;
+          movie.src = value;
+          movie.playbackRate = rate;
+          if (at) movie.currentTime = at;
+          if (resume) play();
+        }
+        movie.onerror = next;
+        next();
+      }
       function init() {
         if (data.media) {
           if (data.video) data.video = data.media[data.video];
+          if (data.webm) data.webm = data.media[data.webm];
           for (const trial of data.trials) {
             for (const image of trial.frames) {
               image.name = image.file;
@@ -2758,6 +2985,13 @@
         }
         $('new').hidden = true;
         $('workspace').hidden = false;
+        const screen = $('screen');
+        const setRatio = (width, height) => {
+          if (width > 0 && height > 0) screen.style.setProperty('--ratio', width / height);
+        };
+        if (data.videoInfo) setRatio(data.videoInfo.width, data.videoInfo.height);
+        const still = $('still');
+        still.onload = () => setRatio(still.naturalWidth, still.naturalHeight);
         $('position').max = data.durationMs;
         $('editToggle').hidden = !editor;
         for (const id of ['play', 'speed', 'loop', 'seek', 'scope', 'cueEditor']) $(id).hidden = !data.video;
@@ -2769,8 +3003,15 @@
           $('pip').hidden = !(document.pictureInPictureEnabled && movie.requestPictureInPicture);
           end = data.durationMs;
           if (widget || host === 'inline') movie.muted = true;
-          movie.onloadedmetadata = () => paint(Math.round(movie.currentTime * 1000));
-          new ResizeObserver(() => paint(Math.round(movie.currentTime * 1000))).observe($('screen'));
+          movie.onloadedmetadata = () => {
+            setRatio(movie.videoWidth, movie.videoHeight);
+            if (!data.videoInfo) {
+              data.videoInfo = { width: movie.videoWidth, height: movie.videoHeight };
+              updateTitle();
+            }
+            paint(Math.round(movie.currentTime * 1000));
+          };
+          watchSize($('screen'), () => paint(Math.round(movie.currentTime * 1000)));
           movie.preload = 'auto';
           $('screen').prepend(movie);
           movie.onplay = movie.onpause = updatePlayback;
@@ -2783,7 +3024,7 @@
           let ticker;
           movie.onplaying = () => {
             const tick = () => {
-              if (movie.paused) return;
+              if (movie.paused || !movie.isConnected) return;
               const time = movie.currentTime * 1000;
               if (Math.abs(Number($('position').value) - time) >= 30) sync();
               else drawMotion(time);
@@ -2792,16 +3033,10 @@
             cancelAnimationFrame(ticker);
             tick();
           };
-          movie.onerror = () =>
-            status(
-              data.video === 'review.mp4'
-                ? '请解压完整报告，确保 review.mp4 与 index.html 在同一目录，或打开单文件 card.html。'
-                : '视频加载失败，请用支持该视频编码的浏览器打开报告。',
-            );
-          movie.src = data.video;
+          loadPlayback();
           downloadLink(data.video, files[0]?.name || (data.preview ? 'preview.mp4' : 'review.mp4'));
         }
-        new ResizeObserver(() => revealStep()).observe($('items'));
+        watchSize($('items'), () => revealStep());
         redraw();
         fold(!!data.compact && host !== 'inline');
         if (host === 'modal') {

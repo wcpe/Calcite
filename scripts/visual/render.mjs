@@ -7,7 +7,7 @@ import { copyFile, lstat, mkdir, readFile, realpath, stat, writeFile } from 'nod
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yazl from 'yazl';
-import { cardParts, reportMedia, videoInfo } from './media.mjs';
+import { cardFallbacks, cardParts, compatibilityVideo, reportMedia, videoInfo } from './media.mjs';
 import { parsePlan } from './plan.mjs';
 
 const template = new URL('./review.html', import.meta.url);
@@ -36,7 +36,7 @@ async function pack(dir, names) {
   const zip = new yazl.ZipFile();
   const task = pipeline(zip.outputStream, createWriteStream(join(dir, 'evidence.zip'), { flags: 'wx' }));
   zip.on('error', (err) => zip.outputStream.destroy(err));
-  for (const file of names) zip.addFile(join(dir, file), file, { compress: !/\.(mp4|png|jpg|jpeg|webp)$/.test(file) });
+  for (const file of names) zip.addFile(join(dir, file), file, { compress: !/\.(mp4|webm|png|jpg|jpeg|webp)$/.test(file) });
   zip.end();
   await task;
 }
@@ -176,15 +176,25 @@ async function card(page, view, out) {
     if (!view.video) for (const f of t.frames) frames.push({ file: f.file, name: f.file, phase: f.phase, atMs: f.atMs });
     source.trials.push({ label, startMs, endMs, verdict, note, checks, cues, frames });
   }
-  const manifest = { original: view.videoInfo, host: [], inline: [] };
+  const manifest = { defaultDisplay: 'inline', original: view.videoInfo, inline: [], host: [] };
   const dir = join(resolvePaths().home, 'review-cards');
-  await mkdir(dir, { recursive: true, mode: 0o700 });
   const limit = 1_000_000 - Buffer.byteLength(inlinePage(page, fillPage(page, {}))) - 1;
-  for (const kind of ['host', 'inline']) {
+  const fallbacks = await cardFallbacks(out, view);
+  for (const kind of ['inline', 'host']) {
     const host = kind === 'host',
       list = manifest[kind];
     try {
-      for await (const { result, startMs, endMs } of cardParts(out, source, host ? 12 * 1024 ** 2 : limit, view.media, view.videoInfo)) {
+      if (host) await mkdir(dir, { recursive: true, mode: 0o700 });
+      const budget = host ? 12 * 1024 ** 2 : limit;
+      for await (const { result, startMs, endMs } of cardParts(out, source, budget, view.media, view.videoInfo)) {
+        // 分段卡片绝不混入其他时间段的画面。仅在还有容量时追加兼容素材。
+        if (startMs === 0 && endMs === view.durationMs) {
+          for (const [key, value] of Object.entries(fallbacks)) {
+            if (!value) continue;
+            result[key] = value;
+            if (Buffer.byteLength(JSON.stringify(result).replaceAll('<', '\\u003c')) > budget) delete result[key];
+          }
+        }
         const file = (host ? 'card' : 'inline') + (list.length ? '-' + (list.length + 1) : '') + '.html';
         const html = fillPage(page, result);
         const item = { file, startMs, endMs, preview: !!result.preview, video: result.videoInfo };
@@ -199,7 +209,6 @@ async function card(page, view, out) {
           }
           await writeFile(join(out, file), html);
           item.reviewId = id;
-          console.log('reviewId ' + id);
         } else {
           const fragment = inlinePage(page, html);
           valid(Buffer.byteLength(fragment) < 1_000_000, '内联卡片超限');
@@ -208,13 +217,19 @@ async function card(page, view, out) {
         list.push(item);
       }
     } catch (err) {
-      if (host) throw err;
+      if (host && !manifest.inline.length) throw err;
       list.length = 0;
-      console.warn('内联预览不完整，请使用完整报告。' + err.message);
+      console.warn((host ? '可选的 MCP 卡片不可用。' : '内联预览不完整，请使用完整报告。') + err.message);
     }
   }
+  if (!manifest.inline.length) manifest.defaultDisplay = 'report';
   await writeFile(join(out, 'cards.json'), JSON.stringify(manifest, null, 2));
-  console.log('cards.json · 宿主 ' + manifest.host.length + ' 段 · 内联 ' + manifest.inline.length + ' 段，按清单顺序展示');
+  console.log(
+    manifest.inline.length
+      ? 'cards.json · 默认内联展示 ' + manifest.inline.length + ' 段，按 inline[].file 顺序嵌入对话'
+      : 'cards.json · 请提供完整报告 index.html 和原始证据',
+  );
+  for (const { reviewId } of manifest.host) console.log('可选 MCP · reviewId ' + reviewId);
 }
 
 function inlinePage(page, html) {
@@ -335,6 +350,9 @@ async function render(input, opts) {
       run.durationMs = Math.max(run.durationMs, atMs);
     }
   }
+  const webm = opts.card && run.reviewSHA256 ? await compatibilityVideo(out, original) : undefined;
+  const media = await reportMedia(out, files, webm);
+  if (webm) files.push(webm);
   // 只内嵌交互页面需要的字段，轨迹和原始回执留在 JSON 供详细复核。
   const view = {
     title: run.title,
@@ -342,11 +360,12 @@ async function render(input, opts) {
     summary: run.summary ?? run.subtitle,
     videoInfo: run.reviewSHA256 ? original : undefined,
     video: run.reviewSHA256 ? 'review.mp4' : null,
+    webm: webm && (!media || media[webm]) ? webm : undefined,
     durationMs: run.durationMs,
     gaps: run.gaps,
     evidence: true,
     lowFps: run.trials.some((t) => t.gameFps?.status === 'low'),
-    media: await reportMedia(out, files),
+    media,
     trials: run.trials.map(({ label, startMs, endMs, checks, verdict, note, detail, inputs, frames, fps, gameFps, metrics, cues }) => ({
       label,
       startMs,
@@ -425,7 +444,7 @@ cli
   .requiredOption('--out <directory>', 'new output directory')
   .option('--notes <file>', 'annotations by ID (YAML or JSON)')
   .option('--evidence <mode>', 'screenshots, video or both')
-  .option('--card', 'prepare a self-contained local card and an ID for show_visual_review')
+  .option('--card', 'prepare inline HTML for chat, standalone cards and optional MCP IDs')
   .option('--pack', 'include a ZIP with the report and selected evidence')
   .action(render);
 cli

@@ -27,9 +27,9 @@ export function registerVisualTools({ server, paths }: ToolContext) {
   server.registerTool(
     'show_visual_review',
     {
-      title: '展示可视化验收卡片',
+      title: '在 MCP 宿主中展示验收卡片',
       description:
-        'Display one user-approved local visual review by the ID printed by visual render --card. Includes media for the host widget only.',
+        'Only for explicit requests for an MCP widget or host modal. By default embed cards.json inline[].file in chat without calling this tool. For a requested widget, pass one approved host[].reviewId from visual render --card.',
       inputSchema: { reviewId: z.string().regex(/^[a-f0-9]{64}$/) },
       annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
       _meta: { ui: { resourceUri: card, visibility: ['model', 'app'] }, 'openai/outputTemplate': card, 'openai/widgetAccessible': true },
