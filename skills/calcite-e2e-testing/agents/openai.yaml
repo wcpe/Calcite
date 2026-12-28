@@ -2,4 +2,4 @@ interface:
   display_name: 'Calcite 端到端验收'
   short_description: '用真实客户端验证探针、界面或扩展，并区分协议测试和游戏状态证据'
   brand_color: '#15803D'
-  default_prompt: '用 $calcite-e2e-testing 为本次改动选择合适的目标版本和验收入口，用状态读回验证，并清理临时实例。'
+  default_prompt: '用 $calcite-e2e-testing 选择验收入口，真机默认录屏、截图，结合状态读回核对结果并展示卡片，最后清理临时实例。'

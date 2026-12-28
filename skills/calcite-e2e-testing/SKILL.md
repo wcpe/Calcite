@@ -9,12 +9,12 @@ metadata:
 
 # Calcite 端到端验收
 
-用户需要视频、截图对照或逐项证据包时，配合 `$calcite-visual-acceptance`，先确认 `calcite visual --help` 可用。
+凡是真机验收，默认同时使用 `$calcite-visual-acceptance`。即使用户只说“测试验收”，也要在操作前准备录屏和关键帧截图，复核后用 `show_visual_review` 展示卡片，不能展示时改用内联卡片。尊重用户指定的采集和展示范围。仅做工具发现或协议自检时无需录制。
 
 ## 独立使用
 
 - 离线查 `calcite schema get_state` 与 `calcite schema key_gui`。要确认真实连接，先查运行服务的 `list_clients`，或在已获授权的测试目标上启动 CLI。
-- 例如已有本机测试服时，`calcite launch 127.0.0.1:25565 -V 1.21.11 -n Demo --render off --no-reconnect`。进服后依次执行 `:state`、`:inv`、`:keypress key.inventory`、`:gui`。确认屏幕已开后用 `:guikey escape`，再 `:gui` 观察屏幕关闭，最后 `:quit`。
+- 例如已有本机测试服时，`calcite launch 127.0.0.1:25565 -V 1.21.11 -n Demo --render always --no-reconnect`。进服后开始录制，依次执行 `:state`、`:inv`、`:keypress key.inventory`、`:gui`。确认屏幕已开后用 `:guikey escape`，再 `:gui` 观察屏幕关闭，停录并核实后 `:quit`。
 - 只有 schema 或工具列表时不声称真机通过。命令参数以当前安装版本为准。
 
 ## 选用 calcite-skill 插件的验收命令
@@ -37,6 +37,6 @@ metadata:
 - GUI 键盘测试先 `keypress key.inventory`，轮询 `get_gui.screen` 非空，再 `key_gui escape` 并确认返回空屏。验证“未发送”时用测试前序号过滤新聊天，检查实际 `message` 字段，不能用“还有入服消息”排除泄漏。
 - 物品移动测试先确认源槽和空目标槽，操作后用 `get_inventory` 核对物品 ID、数量和源槽变化。用 `click_slot` 测槽位，用 `click_gui` 测屏幕坐标。对非容器自定义 UI 观察实际界面或业务状态。
 - 对输入兼容性改动，分别测一个旧签名版本和一个事件对象版本，例如 1.20.1 与 1.21.11。根据范围选择直连 API、REPL 或真正的 MCP，不把固定矩阵硬套到纯文档改动。
-- 只清理本次创建的客户端、测试服务和临时文件，失败和超时也走 finally。报告版本、接口、断言前后值、是否真机、未测项。截图按需保存和脱敏。
+- 只清理本次创建的客户端、测试服务和临时文件，失败和超时也走 finally。报告版本、接口、断言前后值、是否真机、未测项。保留本轮原始证据，分享前检查画面和文字并脱敏。
 
 按需读 [输入签名和像素换算](references/version-matrix.md)。

@@ -11,6 +11,8 @@ metadata:
 
 先区分目标是操作已有客户端、启动测试实例，还是只了解用法。优先复用用户指定的实例，不默认连接远程服务器或替用户登录。
 
+收到真机测试、进服复测或验收请求时，在操作前使用 `$calcite-visual-acceptance`。除非用户另有要求，开启可渲染的客户端，录屏并保存关键帧，核查后直接展示验收卡片。宿主不能展示时使用内联卡片。普通查询和单次控制不自动录制。
+
 ## 先确认当前版本和可用入口
 
 1. 运行 `calcite --version` 和 `calcite skills status`。找不到 CLI 时，按 [安装与更新](references/setup.md) 区分源码开发、npm 安装和 Codex 插件。仅询问用法时无需安装、启动游戏或登录。
@@ -25,7 +27,7 @@ metadata:
 | 在当前 Codex 对话里操作 | 使用已连接的 `calcite` 运行服务，先 `list_clients` 再 `get_state` | 指定 `client`，检查 `phase`、`probeConnected` 和 `game` |
 | 人工交互 | `calcite launch 127.0.0.1:25565 -V 1.21.11 -n Demo --render off`，只在目标确有授权测试服时运行 | 进服后 `:state`、`:help`、`:quit` |
 | 可重复脚本、事件、断言 | 本地项目引入 `@wcpe/calcite`，`new Client(options)`，在 `finally` 中 `await bot.stop()` | 读回状态或事件。全局 CLI 不会自动成为 Node 项目依赖 |
-| 可视化验收 | `calcite visual --help`，计划与采集见 `$calcite-visual-acceptance` | 截图或视频与状态回执逐项核对 |
+| 可视化验收 | `calcite visual --help`，计划与采集见 `$calcite-visual-acceptance` | 视频、截图与状态回执逐项核对 |
 | 第三方能力 | `list_extensions`、`call_extension` 或加载可信 `--ext` JAR | 扩展开发见 `$calcite-probe-patterns`；测试方案见 `$calcite-e2e-testing` |
 
 ## 一次受控操作

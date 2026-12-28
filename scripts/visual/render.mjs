@@ -7,6 +7,7 @@ import { copyFile, lstat, mkdir, readFile, realpath, stat, writeFile } from 'nod
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yazl from 'yazl';
+import { fitCard, reportMedia } from './media.mjs';
 import { parsePlan } from './plan.mjs';
 
 const template = new URL('./review.html', import.meta.url);
@@ -123,9 +124,11 @@ function annotate(t, entry = {}) {
             (!i || cue.atMs >= t.cues[i - 1].atMs) &&
             (cue.text === undefined || text(cue.text)) &&
             (cue.button === undefined || [1, 2, 3, 4, 5].includes(cue.button)) &&
+            (cue.zoom === undefined || (unit(cue.x) && Number.isFinite(cue.zoom) && cue.zoom >= 1 && cue.zoom <= 3)) &&
+            (cue.moveMs === undefined || (unit(cue.x) && time(cue.moveMs) && cue.moveMs <= cue.atMs)) &&
             ((unit(cue.x) && unit(cue.y)) || (cue.x === undefined && cue.y === undefined && cue.button === undefined && text(cue.text))),
         ),
-      'cues 需按段内时间排序，包含文字或 0–1 的窗口坐标',
+      'cues 需按段内时间排序，包含文字或 0–1 的窗口坐标，zoom 为 1–3 倍，moveMs 不得超过 atMs',
     );
   }
   if (t.history !== undefined) t.metrics = metrics(t);
@@ -176,33 +179,25 @@ function fillPage(page, view) {
 // 仅显式选择 --card 时写入独立的本地卡片区。只打包画面与复核文案，不传轨迹、日志或磁盘路径。
 async function card(page, view, out) {
   const { resolvePaths } = await import('../../dist/paths.js');
-  const limit = 12 * 1024 * 1024;
-  let remaining = limit;
-  async function asset(file) {
-    const path = join(out, file);
-    remaining -= Math.ceil((await stat(path)).size / 3) * 4;
-    valid(remaining >= 0, '卡片媒体过大，请缩短片段或使用本地报告');
-    const type = file === 'review.mp4' ? 'video/mp4' : 'image/' + extname(file).slice(1).replace(/^jpg$/, 'jpeg');
-    return 'data:' + type + ';base64,' + (await readFile(path, 'base64'));
-  }
-  const copy = {
+  const source = {
     title: view.title,
     summary: view.summary,
     compact: true,
     durationMs: view.durationMs,
-    video: view.video ? await asset(view.video) : null,
+    video: view.video,
     trials: [],
   };
   for (const t of view.trials) {
     const { label, startMs, endMs, verdict, note } = t;
     const checks = t.checks.map(({ label, note, verdict, atMs }) => ({ label, note, verdict, atMs }));
-    const cues = t.cues?.map(({ atMs, x, y, text, button }) => ({ atMs, x, y, text, button }));
+    const cues = t.cues?.map(({ atMs, x, y, text, button, zoom, moveMs }) => ({ atMs, x, y, text, button, zoom, moveMs }));
     const frames = [];
-    if (!view.video) for (const f of t.frames) frames.push({ file: await asset(f.file), name: f.file, phase: f.phase, atMs: f.atMs });
-    copy.trials.push({ label, startMs, endMs, verdict, note, checks, cues, frames });
+    if (!view.video) for (const f of t.frames) frames.push({ file: f.file, name: f.file, phase: f.phase, atMs: f.atMs });
+    source.trials.push({ label, startMs, endMs, verdict, note, checks, cues, frames });
   }
+  const copy = await fitCard(out, source, 12 * 1024 * 1024, view.media);
+  valid(copy, '卡片超过 12 MiB，请按步骤分段交付或使用完整报告');
   const payload = JSON.stringify(copy);
-  valid(Buffer.byteLength(payload) <= limit, '卡片超过 12 MiB，请缩短片段或使用本地报告');
   const id = createHash('sha256').update(payload).digest('hex');
   const dir = join(resolvePaths().home, 'review-cards');
   await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -214,6 +209,23 @@ async function card(page, view, out) {
   }
   const html = fillPage(page, copy);
   await writeFile(join(out, 'card.html'), html);
+  console.log('reviewId ' + id);
+  const limit = 1_000_000;
+  let inline = inlinePage(page, html);
+  if (Buffer.byteLength(inline) >= limit) {
+    const available = limit - (Buffer.byteLength(inline) - Buffer.byteLength(payload)) - 1;
+    try {
+      const preview = await fitCard(out, source, available, view.media);
+      if (preview) inline = inlinePage(page, fillPage(page, preview));
+    } catch (err) {
+      console.warn('内联预览压缩失败：' + err.message);
+    }
+  }
+  if (Buffer.byteLength(inline) < limit) await writeFile(join(out, 'inline.html'), inline);
+  else console.warn('内联预览超过 1 MB，请按步骤分段交付或使用 card.html。');
+}
+
+function inlinePage(page, html) {
   // 聊天内联视图使用同一播放器。片段在独立的宿主沙箱运行，使用实际容器宽度。
   const css =
     page
@@ -227,9 +239,7 @@ async function card(page, view, out) {
     .split('</body>')[0]
     .replace('<script type="text/javascript">', '<script type="text/javascript">(()=>{')
     .replace(/<\/script>\s*$/, '})();</script>');
-  const inline = '<div id="calcite-inline-review" data-host="inline"><style>' + css + '</style>' + body + '</div>';
-  if (Buffer.byteLength(inline) < 1000000) await writeFile(join(out, 'inline.html'), inline);
-  console.log('reviewId ' + id);
+  return '<div id="calcite-inline-review" data-host="inline"><style>' + css + '</style>' + body + '</div>';
 }
 
 async function render(input, opts) {
@@ -341,6 +351,7 @@ async function render(input, opts) {
     durationMs: run.durationMs,
     gaps: run.gaps,
     evidence: true,
+    media: await reportMedia(out, files),
     trials: run.trials.map(({ label, startMs, endMs, checks, verdict, note, detail, inputs, frames, fps, metrics, cues }) => ({
       label,
       startMs,

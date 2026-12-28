@@ -1,25 +1,28 @@
 ---
 name: calcite-visual-acceptance
-description: 通用可视化验收。用离线 HTML 模板编排本地视频或截图，按时间轴组织检查项、结论与依据。也可使用 Calcite 真机采集 Minecraft Java 画面，或复核已有采集目录。
+description: 用 Calcite 做 Minecraft Java 真机测试、进服复测或可视化验收时使用。默认录屏、截取关键帧并在对话中展示可交互的验收卡片。也可复核已有视频、截图和采集目录，或用 HTML 模板编排检查项。
 ---
 
 # Calcite 可视化验收
 
-先核对范围、预期和现有证据。由用户的验收目标决定片段和检查项，避免提前填入结论。
+## 真机验收的默认流程
+
+用户说“用 Calcite 测试验收一下”就按以下流程执行，无需再点名录屏、截图或卡片。用户指定仅截图、仅视频、禁止录制、仅本地保存或其他交付方式时按其要求执行。只查安装、接口或已有材料时不启动游戏。
+
+1. 根据目标编排片段与预期。核对[实例与恢复](references/session.md)和[录制流程](references/recording.md)，确认版本、角色、世界或服务器、资源包与窗口。只操作已授权的目标。
+2. 默认 `evidence: both`。在关键操作前开始录制，记录实际输入、检查点和状态读数，保留前、中、后关键帧。使用已启动客户端时也要采集这两类证据。只录目标窗口，结束或异常时停录并恢复现场。涉及鼠标时使用匀速移动，避免叠加系统光标。关键小字、数值和悬停结果可在对应 `move` 上设置 `zoom: 1.8` 到 `2`，其他位置保留默认视野和点击反馈。
+3. 先本地渲染预览。逐项对照录像、截图和读数，核对鼠标焦点与点击时刻，对未证实的结果保留“待核对”或“证据不足”。核查画面、文字和附注中的隐私。通过复核后，默认在新目录执行 `calcite visual render RUN --notes notes.yaml --out delivery --card`，按实际路径替换参数，无附注时省略 `--notes`。
+4. **直接在当前对话展示**。优先用本轮输出的 `reviewId` 调用 `show_visual_review`。工具缺失、调用失败或宿主无法展示时，自动把 `delivery/inline.html` 作为交互卡片内联到回复中。按[卡片交付](references/evidence.md#播放与卡片交付)检查大小与播放能力，附上独立卡片、原片和截图入口。仅在两种展示方式都不可用时才只给链接，并说明原因。
+
+缺少渲染能力时，先在授权范围内尝试支持画面的方式。仍受限时交付可取得的证据并说明缺项，不把纯协议读回当作视觉验收。不要自动上传原始素材或为展示卡片重启其他会话。
 
 ## 按素材选择入口
 
 - **手工编排**。执行 `calcite visual template --out review.html`，用浏览器打开空白模板。选择一段 MP4 或一组图片，填写标题和摘要，在时间轴上分段、添加检查项、定位画面。预览后可导出独立 HTML 或供命令行复用的 JSON。
 - **已有视频或截图**。按 [离线编排与交付](references/evidence.md) 编写 [review.yaml](assets/review.yaml) 或 [review.json](assets/review.json)，执行 `calcite visual render review.yaml --out preview`。素材和文件名以本轮为准，无需游戏数据。
 - **已有采集目录**。执行 `calcite visual render RUN --out preview`。在 `preview/index.html` 逐段核对画面、参数和实际读数。用 `--notes notes.yaml` 补充检查项、依据和结论。
-- **需要新采集**。先读 [实例与恢复](references/session.md) 和 [录制流程](references/recording.md)。优先用 [单人 YAML](assets/singleplayer.yaml)，也支持 [JSON](assets/singleplayer.json)。按需编写 `trials` 和 `steps`。仅观察时用空数组，先执行 `calcite visual check plan.yaml`，获准后再执行 `calcite visual record plan.yaml`。核实资源包、窗口、角色和操作范围，完成或中断后恢复现场。
+- **需要新采集**。优先用 [单人 YAML](assets/singleplayer.yaml)，也支持 [JSON](assets/singleplayer.json)。编写 `trials` 和 `steps`，仅观察时用空数组。先执行 `calcite visual check plan.yaml`，再在已授权的目标执行 `calcite visual record plan.yaml`。
 
 用 `calcite visual --help` 核对版本。开发分支可将 `calcite` 换成 `node /绝对路径/Calcite/dist/cli.js`，插件仓库可用 `node commands/calcite.mjs`。缺命令时指出实际入口，避免自行全局安装。
 
-## 交付
-
-验收报告按需提供视频、截图或两者，注明验证范围和未测项。检查项从待核对开始，操作执行成功不代表效果通过。视频核对前后变化，单张截图只证明当时可见状态。没有服务端证据时不要断言服务端结果。
-
-点击操作需要对照实际输入和画面。优先使用采集记录中的鼠标焦点。旧片可手工标记，标明来源，避免把标注当作实测。按 [播放与卡片交付](references/evidence.md#播放与卡片交付) 核实暂停、片段范围、提示和下载。只有确认内容可交付时才用 `--card`，需要在聊天中展示时再调用 `show_visual_review`。宿主缺少交互能力时给独立卡片和原素材链接。
-
-先核查媒体、文字、路径和 JSON，再按用户要求打包或逐组等待审批。原始素材保存在本地，不主动上传或操作远程分支。
+注明验证范围和未测项。单张截图只证明当时的画面，服务端结果需要独立回执。手工补充的标记须注明来源。

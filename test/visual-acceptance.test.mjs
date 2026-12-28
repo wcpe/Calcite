@@ -4,6 +4,7 @@ import { appendFile, readFile, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { stringify } from 'yaml';
 import { listSkills, readSkill, installSkills } from '../dist/skills.js';
 import { parsePlan } from '../scripts/visual/plan.mjs';
@@ -134,6 +135,14 @@ test('mouse moves require explicit screen access and relative coordinates', () =
     assert.throws(() => validateTrial({ ...trial, steps: [{ move }] }, new Set()), /move/);
 });
 
+test('mouse glides allow timed movement and optional emphasis on an open interface', () => {
+  const trial = { id: 'hover', label: '悬停', allowScreen: true, settleMs: 300 };
+  const step = { move: [0.4, 0.8], moveMs: 400, zoom: 1.85 };
+  validateTrial({ ...trial, steps: [step], shotMs: 620 }, new Set());
+  for (const invalid of [{ moveMs: -1 }, { moveMs: 5001 }, { moveMs: 0.5 }, { zoom: 0.5 }, { zoom: 3.1 }, { zoom: '2' }, { unknown: true }])
+    assert.throws(() => validateTrial({ ...trial, steps: [{ ...step, ...invalid }] }, new Set()), /move|zoom/);
+});
+
 test('capture accepts arbitrary checks without pre-filling results or requiring input', () => {
   const t = { id: 'status', label: '状态', steps: [], checks: ['内容完整'], pauseBefore: '确认视图' };
   validateTrial(t, new Set());
@@ -203,6 +212,10 @@ test('native screenshots produce a self-contained report without a movie, fabric
   const html = await readFile(join(target, 'index.html'), 'utf8');
   assert.match(html, /待核对/);
   assert.ok(html.includes('界面测试'));
+  const view = JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]);
+  for (const { file } of view.trials[0].frames) assert.equal(view.media[file], 'data:image/png;base64,' + png.toString('base64'));
+  assert.ok(!files.includes('card.html') && !files.includes('inline.html'));
+  assert.equal(evidence.media, undefined);
   assert.doesNotMatch(html, /<script>|<video/);
   assert.equal(visual('render', dir, '--out', target).status, 1);
   assert.equal(visual('render', dir, '--out', join(dir, 'invalid'), '--evidence', 'video').status, 1);
@@ -218,9 +231,48 @@ test('visual template writes an offline editor and refuses to replace existing f
   const html = await readFile(out, 'utf8');
   assert.match(html, /id="report">\s*null\s*<\/script>/);
   assert.match(html, /在此分段/);
+  assert.doesNotMatch(html, /<select\b/);
+  for (const key of ['scope', 'speed', 'autoZoom', 'zoomLevel', 'cueZoom', 'download', 'downloadOptions', 'cancelExport'])
+    assert.ok(html.includes('<button id="' + key + '"'));
+  assert.match(html, /<button id="captions"[^>]*aria-controls="caption"[^>]*aria-pressed="true"/);
+  assert.match(html, /<button id="spot"[^>]*aria-controls="focus"[^>]*aria-pressed="true"/);
   assert.doesNotMatch(html, /<script[^>]+src=|<link.*href=/);
   assert.equal(visual('template', '--out', out).status, 1);
   assert.equal(await readFile(out, 'utf8'), html);
+});
+
+test('preview and video export share smooth focus, manual scaling and timed clicks', async () => {
+  // 仅运行仓库模板内的纯时间轴函数，不读用户报告或媒体。
+  const html = await readFile(new URL('../scripts/visual/review.html', import.meta.url), 'utf8');
+  const timeline = html.slice(html.indexOf('const clamp ='), html.indexOf('function buildMotion()'));
+  const { motionPlan, cameraAt, cursorAt, pointerAt } = runInNewContext(timeline + '\n({motionPlan,cameraAt,cursorAt,pointerAt})');
+  const cues = [
+    { atMs: 1000, x: 0.4, y: 0.6, zoom: 1.85 },
+    { atMs: 3600, x: 0.6, y: 0.4, button: 1, moveMs: 200 },
+  ];
+  const trials = [{ startMs: 100, endMs: 5000, cues, checks: [{ atMs: 1200 }] }];
+  const marked = motionPlan(trials, 'auto');
+  assert.equal(marked.peak.offset, 1200);
+  assert.equal(cameraAt(marked, 1100).scale, 1.85);
+  assert.equal(cameraAt(marked, 3700).scale, 1.2);
+  for (const level of [1.5, 2, 2.5, 3]) {
+    const auto = motionPlan(trials, 'auto-' + level + '×');
+    const scale = (at) => cameraAt(auto, at).scale;
+    assert.equal(scale(400), 1);
+    assert.ok(1 < scale(750) && scale(750) < scale(900) && scale(900) < level);
+    assert.equal(scale(1100), level);
+    assert.ok(level > scale(2400) && scale(2400) > scale(2600) && scale(2600) > 1);
+    assert.equal(scale(2850), 1);
+    assert.equal(cameraAt(motionPlan(trials, level + '×'), 2850).scale, level);
+    assert.equal(scale(3700), level);
+  }
+  assert.equal(cameraAt(motionPlan(trials, '1×'), 1100).scale, 1);
+  assert.equal(pointerAt(marked.points, 3600, 1).x, 0.5);
+  const click = (ms) => cursorAt(pointerAt(marked.points, ms, 1), cameraAt(marked, ms), ms);
+  assert.equal(click(3699).button, 0);
+  assert.equal(click(3700).button, 1);
+  assert.equal(click(4420).button, 0);
+  assert.equal(cameraAt(marked, 1100).scale, 1.85);
 });
 
 test('standalone manifests work with local screenshots, user-defined checks and no game or trajectory', async (t) => {
@@ -270,6 +322,9 @@ test('rejects ambiguous verdicts, invalid timing, missing media and path travers
         { atMs: 5, text: 'b' },
       ],
       [{ atMs: 0, button: 0, x: 0, y: 1 }],
+      [{ atMs: 10, zoom: 2, text: '缺少焦点坐标' }],
+      [{ atMs: 10, zoom: 4, x: 0.3, y: 0.6 }],
+      [{ atMs: 10, moveMs: 200, x: 0.3, y: 0.6 }],
     ].map((cues) => [[{ ...row, cues }], /cues/]),
     [[row], /本地截图/],
     [[{ ...row, screenshots: ['../secret.png'] }], /相对路径/],
@@ -315,4 +370,74 @@ test('opt-in review card embeds local media and cues without input history or se
     assert.deepEqual(JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]), data);
     if (name === 'inline.html') assert.doesNotMatch(html, /<(?:html|head|body)(?:>| )/i);
   }
+});
+
+test('a detached video report plays original media while the inline preview preserves timing and verdicts', async (t) => {
+  if (spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0)
+    return t.skip('FFmpeg tools unavailable');
+  const dir = await tempDir(t, 'visual-movie-');
+  const out = join(dir, 'report');
+  const file = join(dir, 'review.json');
+  const video = 'source.mp4';
+  const generated = spawnSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=640x360:rate=20',
+      '-t',
+      '4',
+      '-c:v',
+      'libx264',
+      '-crf',
+      '0',
+      '-threads',
+      '2',
+      join(dir, video),
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(generated.status, 0, generated.stderr);
+  const checks = [{ label: '结束', atMs: 3900, verdict: '失败' }];
+  const cues = [
+    { atMs: 0, x: 0.3, y: 0.9 },
+    { atMs: 200, x: 0.2, y: 0.4, moveMs: 200, zoom: 1.85 },
+    { atMs: 400, x: 0.2, y: 0.4, button: 1 },
+  ];
+  const trials = [{ label: '片段', checks, cues, inputs: ['private input'] }];
+  await writeFile(file, JSON.stringify({ title: '回放', video, trials }));
+  const rendered = spawnSync(process.execPath, [cli, 'visual', 'render', file, '--out', out, '--evidence', 'both', '--card'], {
+    encoding: 'utf8',
+    env: { ...process.env, CALCITE_HOME: dir },
+    timeout: 30000,
+  });
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const report = async (name) => {
+    const html = await readFile(join(out, name), 'utf8');
+    if (name === 'inline.html') assert.ok(Buffer.byteLength(html) < 1_000_000);
+    return JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]);
+  };
+  const full = await report('index.html');
+  const card = await report('card.html');
+  const inline = await report('inline.html');
+  assert.equal(full.media[full.video], 'data:video/mp4;base64,' + (await readFile(join(out, 'review.mp4'), 'base64')));
+  assert.equal(full.trials[0].frames.length, 3);
+  for (const { file } of full.trials[0].frames) assert.match(full.media[file], /^data:image\/png;base64,/);
+  assert.equal(card.video, full.media[full.video]);
+  assert.equal(inline.preview, true);
+  assert.match(inline.video, /^data:video\/mp4;base64,/);
+  assert.equal(inline.durationMs, 4000);
+  assert.deepEqual(inline.trials, card.trials);
+  assert.deepEqual(inline.trials[0].checks, checks);
+  assert.deepEqual(inline.trials[0].cues, cues);
+  assert.doesNotMatch(JSON.stringify(inline), /private input/);
+  const preview = join(dir, 'preview.mp4');
+  await writeFile(preview, Buffer.from(inline.video.split(',')[1], 'base64'));
+  const duration = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=duration', '-of', 'csv=p=0', preview], {
+    encoding: 'utf8',
+  });
+  assert.equal(Number(duration.stdout), 4);
 });

@@ -292,13 +292,140 @@
         color: #222;
         padding-left: 4px;
       }
-      #speed {
-        appearance: none;
-        border: 0;
-        cursor: pointer;
-        background: white;
+      .choice {
+        white-space: nowrap;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 20px;
         padding: 5px;
-        text-align: center;
+        gap: 4px;
+      }
+      .choice[aria-expanded='true'],
+      #choices [aria-checked='true'] {
+        background: #e7f4ed;
+        color: var(--accent);
+      }
+      .choice[aria-expanded='true'] svg {
+        transform: rotate(180deg);
+      }
+      #workspace .choice svg {
+        width: 13px;
+        height: 13px;
+      }
+      #savePair {
+        display: inline-flex;
+        align-items: center;
+      }
+      #savePair:hover {
+        background: #eff4f2;
+        border-radius: 8px;
+      }
+      #controls #savePair #downloadOptions {
+        padding-inline: 2px;
+        min-width: 18px;
+      }
+      #savePair #downloadOptions svg {
+        width: 14px;
+      }
+      #exportState {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px 10px;
+        margin: 5px 0;
+        font-size: 13px;
+        color: var(--accent);
+        background: #eef7f3;
+        border-radius: 9px;
+        padding: 5px 9px;
+      }
+      #exportState button,
+      #exportState a {
+        padding: 3px 6px;
+        font-weight: 600;
+      }
+      #choices {
+        position: fixed;
+        z-index: 20;
+        margin: 0;
+        padding: 5px;
+        min-width: 132px;
+        border: 1px solid #1c332113;
+        border-radius: 13px;
+        background: #fff;
+        color: #262d32;
+        box-shadow:
+          0 2px 6px #131d2410,
+          0 8px 28px #131d2426;
+        overflow: auto;
+        scrollbar-width: thin;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      #choices button {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 7px 10px;
+        border-radius: 8px;
+        line-height: 18px;
+        white-space: nowrap;
+      }
+      #choices button[data-divider] {
+        margin-top: 6px;
+        position: relative;
+      }
+      #choices button[data-divider]::before {
+        position: absolute;
+        content: '';
+        left: 9px;
+        right: 9px;
+        top: -4px;
+        border-top: 1px solid var(--line);
+      }
+      #choices button:hover {
+        background: #f1f4f5;
+      }
+      #choices button:focus-visible {
+        outline-offset: -2px;
+      }
+      #choices svg {
+        width: 15px;
+        height: 15px;
+        stroke-width: 2.2;
+      }
+      #zoomLevel {
+        width: 62px;
+        gap: 2px;
+        font-size: 12px;
+        padding-inline: 2px;
+        justify-content: center;
+      }
+      #zoomLevel[data-active] {
+        background: #e7f4ed;
+        color: var(--accent);
+      }
+      #jumpFocus {
+        color: var(--accent);
+        background: #e7f4ed;
+        border-radius: 20px;
+        font-size: 12px;
+        padding: 4px 9px;
+        white-space: nowrap;
+      }
+      #jumpFocus:hover {
+        background: #d4ecdf;
+      }
+      #autoZoom[aria-pressed='true'] {
+        color: var(--accent);
+      }
+      #autoZoom[aria-pressed='false'] {
+        color: var(--muted);
+      }
+      #autoZoom[aria-pressed='false'] svg {
+        opacity: 0.7;
       }
       #loop[aria-pressed='true'] {
         color: var(--accent);
@@ -411,9 +538,17 @@
         font-size: 16px;
         font-weight: 550;
       }
-      .step svg {
-        margin-top: 3px;
-        color: #838992;
+      .step-index {
+        display: grid;
+        place-items: center;
+        flex: 0 0 21px;
+        height: 21px;
+        background: #eff2f4;
+        color: #58646e;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
       }
       #items .chapter:last-child {
         padding-bottom: 0;
@@ -457,8 +592,9 @@
         z-index: 1;
       }
 
-      .current > .step svg {
-        color: var(--accent);
+      .current > .step .step-index {
+        color: white;
+        background: var(--accent);
       }
       .timestamp {
         font-size: 12px;
@@ -495,16 +631,23 @@
         border-radius: 0 0 0 8px;
       }
       .mark {
-        color: white;
-        background: var(--tone, #818995);
+        color: var(--tone, #687582);
+        background: color-mix(in srgb, currentColor 11%, white);
         border-radius: 50%;
-        height: 17px;
         width: 17px;
-        flex: none;
+        height: 17px;
         display: grid;
         place-items: center;
-        font: 600 12px system-ui;
         margin-top: 2px;
+      }
+      .mark svg {
+        width: 13px;
+        height: 13px;
+        stroke-width: 2.6;
+      }
+      .check[aria-current='time'] .mark {
+        background: var(--tone, #687582);
+        color: white;
       }
       details {
         margin-top: 14px;
@@ -558,7 +701,7 @@
       }
       #editor input,
       #editor textarea,
-      .editLine select {
+      .editLine .choice {
         width: 100%;
         min-width: 0;
         border-radius: 8px;
@@ -576,7 +719,7 @@
         resize: vertical;
         min-height: 65px;
       }
-      #editor .editLine select {
+      #editor .editLine .choice {
         width: auto;
       }
       #editor .editLine {
@@ -723,9 +866,6 @@
           height: 46px;
         }
 
-        #speed {
-          font-size: 12px;
-        }
         .step {
           font-size: 15px;
         }
@@ -739,40 +879,50 @@
       #focus {
         position: absolute;
         pointer-events: none;
-        width: clamp(26px, 4vw, 55px);
+        width: clamp(14px, 1.6vw, 18px);
         aspect-ratio: 1;
-        transform: translate(-50%, -50%);
-        border-radius: 50%;
-        border: 2px solid #fff;
-        box-shadow:
-          0 0 0 2px #162c38aa,
-          0 0 0 150vmax #080f191e;
-      }
-      #focus.clicked {
-        border-color: #ffe789;
-        box-shadow:
-          0 0 0 2px #37280eaa,
-          0 0 0 150vmax #080f1936;
-      }
-      #focus::after {
-        content: '';
-        position: absolute;
-        inset: -2px;
-        border-radius: 50%;
-        border: 3px solid #ffe477;
-        transform: scale(var(--pulse, 1));
-        opacity: var(--fade, 0);
       }
       #focus svg {
         position: absolute;
-        left: 49%;
-        top: 48%;
-        height: 24px;
-        width: 22px;
-        fill: #151a1f;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        transform: translate(-9%, -6%) scale(var(--press, 1));
+        transform-origin: 9% 6%;
+        fill: #15191c;
         stroke: white;
-        stroke-width: 1.4;
-        filter: drop-shadow(0px 1px 2px #0006);
+        stroke-width: 1.8;
+        filter: drop-shadow(0 1px 1px #0007);
+      }
+      #focus::before,
+      #focus::after {
+        content: '';
+        pointer-events: none;
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #ffdd6730;
+        border: 2px solid #ffdf72;
+        box-shadow: 0 0 0 1px #422c133d;
+        transform: translate(-50%, -50%) scale(var(--pulse, 1));
+        opacity: var(--fade, 0);
+      }
+      #focus::before {
+        transform: translate(-50%, -50%) scale(0.55);
+        background: #ffe788a6;
+        opacity: var(--flash, 0);
+      }
+      #screen video {
+        transform-origin: 0 0;
+      }
+      #stage.marking video {
+        transform: none !important;
+      }
+      #stage.marking #focus,
+      #stage.marking #caption {
+        display: none;
       }
       #caption {
         font-size: clamp(11px, 1.12vw, 16px);
@@ -792,20 +942,23 @@
       #caption i {
         background: var(--tone, #bbb);
       }
+      #captions {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 20px;
+        white-space: nowrap;
+      }
+      #captions[aria-pressed='true'],
       #spot[aria-pressed='true'] {
         color: var(--accent);
       }
-      #scope,
-      #speed {
-        border: 0;
-        background: transparent;
-        min-width: 0;
-        padding: 4px;
-        font-size: 13px;
+      #captions[aria-pressed='true'] span {
+        box-shadow: inset 0 -2px currentColor;
       }
-      #scope {
-        max-width: 90px;
+      #captions[aria-pressed='false'] span {
+        text-decoration: line-through;
       }
+
       .controls {
         flex-wrap: wrap;
         gap: 3px;
@@ -989,45 +1142,36 @@
           grid-template-columns: minmax(0, 1.64fr) minmax(235px, 1fr);
           gap: 12px;
         }
-        [data-host] .controls {
+      }
+      #controls {
+        container: playback / inline-size;
+      }
+      @container playback (max-width: 620px) {
+        .controls {
           gap: 0;
         }
-        [data-host] .controls svg {
+        .controls svg {
           width: 16px;
           height: 16px;
         }
-        [data-host] #scope,
-        [data-host] #speed {
+        #scope,
+        #speed {
           font-size: 12px;
           padding: 2px;
         }
-      }
-      @media (max-width: 600px) {
-        .controls .spacer {
-          display: none;
-        }
-        .controls {
-          justify-content: space-between;
-        }
-        .controls button,
-        .controls a {
-          padding: 4px;
-        }
-        #speed,
-        #scope {
-          padding: 2px;
+        #controls .controls button,
+        #controls .controls a {
+          padding: 5px 3px;
         }
         .controls output,
         .controls small {
           font-size: 12px;
         }
       }
-      @media (max-width: 435px) {
-        #scope {
-          order: 2;
-        }
+      @container playback (max-width: 505px) {
         .controls {
-          row-gap: 5px;
+          justify-content: space-between;
+          row-gap: 2px;
         }
         .controls .spacer {
           display: block;
@@ -1037,9 +1181,46 @@
         .controls #total {
           margin-right: auto;
         }
-        #scope {
-          order: 0;
+      }
+      @container playback (max-width: 357px) {
+        .controls .spacer {
+          order: 1;
         }
+        .controls #captions,
+        .controls #captions ~ * {
+          order: 2;
+        }
+      }
+      @media (pointer: fine) {
+        @container playback (max-width: 295px) {
+          .controls #captions {
+            order: 0;
+          }
+          .controls #autoZoom,
+          .controls #zoomLevel {
+            order: 2;
+          }
+        }
+      }
+      @media (pointer: coarse) {
+        @container playback (max-width: 425px) {
+          .controls .spacer,
+          .controls #captions,
+          .controls #scope {
+            order: 0;
+          }
+          .controls::after {
+            content: '';
+            flex: 0 0 100%;
+            order: 1;
+          }
+          .controls #loop,
+          .controls #loop ~ * {
+            order: 2;
+          }
+        }
+      }
+      @media (max-width: 435px) {
         #count {
           font-size: 12px;
         }
@@ -1063,8 +1244,7 @@
       }
       @media (pointer: coarse) {
         .controls button,
-        .controls a,
-        .controls select {
+        .controls a {
           min-height: 44px;
           min-width: 44px;
         }
@@ -1215,6 +1395,7 @@
           <div id="tools" hidden>
             <button id="pip" title="画中画（仅原视频）" hidden></button><button id="theater" title="专注查看" aria-pressed="false"></button>
           </div>
+          <div id="choices" role="menu" hidden></div>
           <div id="controls">
             <div id="seek">
               <div id="segments"></div>
@@ -1223,24 +1404,25 @@
             <div class="controls">
               <button id="prev" title="上一段"></button><button id="play" title="播放"></button><button id="next" title="下一段"></button>
               <output id="time"></output><small id="total"></small><span class="spacer"></span>
-              <button id="spot" aria-pressed="true" title="隐藏焦点与步骤提示"></button>
-              <select id="scope" title="播放范围" aria-label="播放范围">
-                <option value="all">全片</option>
-                <option value="step">当前步骤</option>
-                <option value="custom">A–B</option>
-              </select>
+              <button id="spot" aria-controls="focus" aria-pressed="true" aria-label="鼠标焦点"></button>
+              <button id="autoZoom" aria-pressed="true" aria-label="自动聚焦"></button>
+              <button id="zoomLevel" hidden></button>
+              <button id="captions" aria-controls="caption" aria-pressed="true" aria-label="步骤提示"><span>提示</span></button>
+              <button id="scope"></button>
               <button id="loop" aria-pressed="false" title="循环所选范围"></button>
-              <select id="speed" title="播放速度" aria-label="播放速度">
-                <option>0.25×</option>
-                <option>0.5×</option>
-                <option>0.75×</option>
-                <option selected>1×</option>
-                <option>1.25×</option>
-                <option>1.5×</option>
-                <option>2×</option>
-              </select>
-              <a id="download" title="下载当前素材" download></a>
+              <button id="speed"></button>
+              <span id="savePair">
+                <button id="download" title="下载当前截图"></button>
+                <button id="downloadOptions" hidden></button>
+              </span>
+              <a id="original" hidden download></a>
               <button id="expand" title="全屏"></button>
+            </div>
+            <div id="exportState" hidden>
+              <span id="exportMessage" role="status"></span>
+              <button id="cancelExport">取消</button>
+              <a id="saveAgain" download hidden>再次保存</a>
+              <button id="closeExport" hidden>关闭</button>
             </div>
             <div id="limits" hidden>
               <button id="setA">设起点 A</button><button id="setB">设终点 B</button><output id="limitsText"></output
@@ -1251,7 +1433,7 @@
           <details id="info">
             <summary>采集参数与读数</summary>
             <p id="facts"></p>
-            <a id="sourceLink" href="evidence.json" download>下载原始读数</a>
+            <a id="sourceLink" href="evidence.json" download>下载原始读数（需同目录的 evidence.json）</a>
           </details>
         </div>
         <aside>
@@ -1277,7 +1459,7 @@
             <div id="cueEditor">
               <div class="row">
                 <h2>画面提示</h2>
-                <span class="spacer"></span><button id="pinFocus">＋ 标记焦点</button>
+                <span class="spacer"></span><button id="cueZoom"></button><button id="pinFocus">＋ 标记焦点</button>
               </div>
               <input id="cueText" aria-label="焦点提示" placeholder="提示文字（选填）" />
               <div id="cueList"></div>
@@ -1419,20 +1601,22 @@
         }
       }
       async function hostDownload(event) {
-        const link = $('download');
-        if (!host || !link.href.startsWith('data:')) return;
+        const link = event.currentTarget;
+        if (!host) return;
         if (!hostCaps.downloadFile) {
-          if (window.parent !== window) status('若宿主拦截下载，请用独立卡片或消息中的原片链接保存。');
+          if (window.parent !== window) status('若宿主拦截下载，请在独立卡片中保存。');
           return;
         }
         event.preventDefault();
-        const [header, blob] = link.href.split(',');
-        const resource = { uri: 'file:///' + encodeURIComponent(link.download), mimeType: header.slice(5, -7), blob };
         try {
+          const name = link.download;
+          const url = link === $('saveAgain') ? await embed(exportedVideo) : link.href;
+          const [header, blob] = url.split(',');
+          const resource = { uri: 'file:///' + encodeURIComponent(name), mimeType: header.slice(5, -7), blob };
           const result = await request('ui/download-file', { contents: [{ type: 'resource', resource }] });
           if (result?.isError) throw Error();
         } catch {
-          status('宿主未完成下载，可在独立报告保存原素材。');
+          status('宿主未完成下载，请在独立报告中重试。');
         }
       }
       function el(tag, cls, text) {
@@ -1442,6 +1626,9 @@
         return node;
       }
       const paths = {
+        down: 'M6 9l6 6 6-6',
+        check: 'M5 12l4 4 10-10',
+        autoZoom: 'M20.5 20.5 16 16M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M7 10h6m-3-3v6',
         pip: 'M3 12V4h18v6M3 16v4h6M12 12h9v8h-9zM6 7l3 3M6 10h3V7',
         theater: 'M2 5h20v14H2zM9 9l6 3-6 3z',
         spot: 'M12 2v4M12 18v4M2 12h4m12 0h4M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16M12 10a2 2 0 1 1 0 4a2 2 0 1 1 0-4',
@@ -1454,11 +1641,14 @@
         download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
         expand: 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6',
         close: 'M5 5l14 14M5 19 19 5',
-        test: 'M14 3l7 7M16 5 3 18l3 3L19 8M9 12l3 3',
+        pending: 'M12 5v7l5 3',
+        missing: 'M12 5v9m0 4v1',
+        minus: 'M5 12h14',
       };
       function icon(key) {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
         const path = document.createElementNS(svg.namespaceURI, 'path');
         path.setAttribute('d', paths[key]);
         svg.append(path);
@@ -1468,13 +1658,21 @@
         $(id).replaceChildren(icon(key));
         $(id).setAttribute('aria-label', $(id).title);
       }
-      for (const id of ['prev', 'next', 'play', 'loop', 'spot', 'theater', 'pip', 'expand', 'download', 'close']) symbol(id);
+      for (const id of ['prev', 'next', 'play', 'loop', 'theater', 'pip', 'expand', 'download', 'close']) symbol(id);
+      $('spot').replaceChildren(icon('spot'));
+      $('autoZoom').replaceChildren(icon('autoZoom'));
       symbol('dismiss', 'close');
       symbol('bigPlay', 'play');
 
       const totalTime = (ms) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
       const stamp = (ms) => totalTime(ms) + '.' + Math.floor((ms % 1000) / 100);
       const phases = { before: '操作前', during: '进行中', after: '结束后' };
+      const verdictIcon = new Map([
+        ['通过', 'check'],
+        ['失败', 'close'],
+        ['证据不足', 'missing'],
+        ['未复现', 'minus'],
+      ]);
       const states = ['待核对', '通过', '失败', '证据不足', '未复现'];
       const checks = (t) => (t.checks?.length ? t.checks : [{ label: t.note || t.detail || t.verdict || '待核对', verdict: t.verdict }]);
       function state(t) {
@@ -1516,6 +1714,19 @@
           part.prepend(el('i', 'dot'));
           $('stats').append(part);
         }
+        if (movie && motion.peak) {
+          const jump = el('button', null, peakLabel(motion.peak));
+          jump.id = 'jumpFocus';
+          jump.title = '暂停并查看放大画面';
+          jump.onclick = () => {
+            movie.pause();
+            if (!motion.mode.startsWith('auto')) setZoomLevel('auto');
+            const { trial, offset } = motion.peak;
+            go(data.trials.indexOf(trial), offset);
+            saveOverlays();
+          };
+          $('stats').append(jump);
+        }
         const locate = el('button');
         locate.id = 'locate';
         locate.title = '定位到当前步骤';
@@ -1536,13 +1747,18 @@
           const label = el('span', null, t.label);
           const n = list.filter((c) => c.verdict === '通过').length;
           label.append(el('small', null, n + ' / ' + list.length + ' 通过'));
-          jump.append(icon('test'), label, el('span', 'timestamp', movie ? stamp(t.startMs) : String(i + 1).padStart(2, '0')));
+          const badge = el('span', 'step-index', String(i + 1).padStart(2, '0'));
+          badge.setAttribute('aria-label', '第 ' + (i + 1) + ' 步');
+          jump.append(badge, label);
+          if (movie) jump.append(el('span', 'timestamp', stamp(t.startMs)));
           jump.onclick = () => go(i);
           const rows = el('div', 'children');
           for (const c of list) {
             const row = el('button', 'check');
             row.dataset.state = c.verdict || '待核对';
-            const mark = el('span', 'mark', c.verdict === '通过' ? '✓' : c.verdict === '失败' ? '×' : '·');
+            const mark = el('span', 'mark');
+            mark.append(icon(verdictIcon.get(c.verdict) ?? 'pending'));
+            mark.setAttribute('role', 'img');
             mark.setAttribute('aria-label', row.dataset.state);
             const desc = el('span', null, c.label);
             if (c.note) desc.append(el('small', null, c.note));
@@ -1567,8 +1783,8 @@
             }
       }
       function downloadLink(url, name) {
-        $('download').href = url;
-        $('download').download = name;
+        $('original').href = url;
+        $('original').download = name;
       }
       function showImage(i) {
         const img = data.trials[current].frames[i];
@@ -1683,32 +1899,405 @@
           height = movie.videoHeight * scale;
         return { left: (box.clientWidth - width) / 2, top: (box.clientHeight - height) / 2, width, height };
       }
-      function highlight(ms, idx, label) {
-        const t = data.trials[idx];
-        const offset = t ? ms - t.startMs : 0;
-        const pointer = t?.cues?.findLast((c) => c.atMs <= offset && c.x != null);
-        const toast = t?.cues?.findLast((c) => c.atMs <= offset && c.text);
-        const age = pointer ? offset - pointer.atMs : Infinity;
-        const clicked = pointer?.button && age < 850;
-        const focus = $('focus'),
-          caption = $('caption');
-        caption.hidden = $('spot').getAttribute('aria-pressed') !== 'true';
-        focus.hidden = caption.hidden || !movie?.videoWidth || age > 1350;
-        $('stage').classList.toggle('pointing', !focus.hidden && pointer.y < 0.32);
-        if (!focus.hidden) {
-          const box = videoRect();
-          focus.style.left = box.left + pointer.x * box.width + 'px';
-          focus.style.top = box.top + pointer.y * box.height + 'px';
-          focus.style.setProperty('--pulse', 1 + age / 950);
-          focus.style.setProperty('--fade', clicked ? 1 - age / 850 : 0);
-          focus.classList.toggle('clicked', !!clicked);
+      // 用整段视频的时间求位置。暂停、拖动和变速都不依赖上一次绘制的状态。
+      let motion;
+      const clamp = (n) => Math.max(0, Math.min(1, n));
+      function motionPlan(trials, mode) {
+        const points = [],
+          shots = [];
+        let peak = null;
+        const multiplier = mode.startsWith('auto-') ? parseFloat(mode.slice(5)) : null;
+        for (const t of trials)
+          for (const cue of t.cues ?? []) {
+            if (cue.x == null) continue;
+            const at = t.startMs + cue.atMs;
+            const { x, y, button, moveMs } = cue;
+            points.push({ at, x, y, button, moveMs });
+            const base = cue.zoom ?? (button && button <= 3 ? 1.2 : 1);
+            const scale = multiplier && base > 1 ? multiplier : base;
+            const marked = cue.zoom > 1;
+            if (marked && (!peak || base > peak.base)) peak = { trial: t, at, base, scale, button };
+            const prev = shots.at(-1);
+            // 相邻的同一区域标记共用一次拉近，避免连续点击时画面来回跳动。
+            if (prev && at < prev.end && Math.hypot(prev.x - x, prev.y - y) < 0.13 && (scale === prev.scale || (button && !cue.zoom))) {
+              prev.last = at;
+              prev.hold = Math.max(prev.hold, at + (button ? 420 : 1150));
+              prev.end = prev.hold + 560;
+            } else if (scale > 1) {
+              const hold = at + (button ? 420 : 1150);
+              const start = Math.max(at - (scale > 1.3 ? 560 : 320), prev?.last ?? -Infinity);
+              const delta = scale - 1;
+              // 普通点击围绕光标缩放，重点标记尽量居中，同时保证视频边缘覆盖画面。
+              const shift = (p) => (scale <= 1.3 ? p * delta : clamp((p * scale - 0.5) / delta) * delta);
+              const target = { scale, dx: shift(x), dy: shift(y) };
+              shots.push({ start, at, last: at, x, y, scale, hold, end: hold + 560, from: sampleShot(prev, start), target });
+            }
+          }
+        if (peak) {
+          // 优先停在同一镜头内的检查点，避免恰好跳进下个镜头的过渡。
+          const { trial, at, button } = peak;
+          const i = lastPoint(shots, at);
+          const until = Math.min(shots[i].hold, shots[i + 1]?.start ?? Infinity, trial.endMs - 1);
+          const check = trial.checks?.find((c) => trial.startMs + c.atMs >= at && trial.startMs + c.atMs <= until);
+          peak.offset = check?.atMs ?? Math.min(until, at + (button ? 180 : 400)) - trial.startMs;
         }
-        const action = clicked ? ['', '左键点击', '中键点击', '右键点击', '向上滚动', '向下滚动'][pointer.button] : '';
+        return { points, shots, peak, mode };
+      }
+      function lastPoint(list, ms, key = 'at') {
+        let lo = 0,
+          hi = list.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (list[mid][key] <= ms) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo - 1;
+      }
+      const peakLabel = (peak) => '重点 ' + Number(peak.scale.toFixed(2)) + '×';
+      function pointerAt(points, ms, aspect) {
+        const i = lastPoint(points, ms);
+        if (i < 0) return points[0];
+        const p = points[i],
+          next = points[i + 1];
+        if (!next) return p;
+        const dx = next.x - p.x,
+          dy = next.y - p.y;
+        // 新录像按实测移动时长回放。旧录像只在抵达下一个已知点前做短距离插值。
+        const duration = Math.min(next.at - p.at, next.moveMs ?? Math.min(1200, Math.max(110, 1650 * Math.hypot(dx, dy * aspect))));
+        if (ms <= next.at - duration) return p;
+        const u = 1 - (next.at - ms) / duration;
+        return { x: p.x + dx * u, y: p.y + dy * u, at: p.at };
+      }
+      const ease = (v) => v * v * (3 - 2 * v);
+      const originalView = { scale: 1, dx: 0, dy: 0 };
+      function sampleShot(shot, ms) {
+        if (!shot || ms >= shot.end) return originalView;
+        if (ms >= shot.at && ms <= shot.hold) return shot.target;
+        const entering = ms < shot.at;
+        const from = entering ? shot.from : originalView;
+        const amount = ease(entering ? (ms - shot.start) / (shot.at - shot.start) : (shot.end - ms) / (shot.end - shot.hold));
+        return mixCamera(from, shot.target, amount);
+      }
+      function mixCamera(from, target, amount) {
+        const mix = (key) => from[key] + (target[key] - from[key]) * amount;
+        return { scale: mix('scale'), dx: mix('dx'), dy: mix('dy') };
+      }
+      function cameraAt({ mode, shots }, ms, pointer) {
+        if (mode === '1×') return originalView;
+        if (!mode.startsWith('auto')) {
+          const scale = parseFloat(mode);
+          const shift = (p = 0.5) => Math.max(0, Math.min(scale - 1, p * scale - 0.5));
+          return { scale, dx: shift(pointer?.x), dy: shift(pointer?.y) };
+        }
+        return sampleShot(shots[lastPoint(shots, ms, 'start')], ms);
+      }
+      function cursorAt(pointer, { scale, dx, dy }, ms) {
+        if (!pointer) return;
+        const age = ms - pointer.at;
+        const clicked = pointer.button && age >= 0 && age < 720;
+        const phase = clicked ? age / 720 : 1;
+        return {
+          x: pointer.x * scale - dx,
+          y: pointer.y * scale - dy,
+          button: clicked ? pointer.button : 0,
+          pulse: 0.45 + 1.15 * phase,
+          fade: 1 - phase,
+          flash: Math.max(0, 1 - phase * 3),
+          press: 1 - 0.18 * Math.sin(Math.PI * Math.min(1, phase * 3)),
+        };
+      }
+      function buildMotion() {
+        motion = motionPlan(data.trials, $('zoomLevel').value);
+        const { points, shots, peak } = motion;
+        if (peak && $('jumpFocus')) $('jumpFocus').textContent = peakLabel(peak);
+        $('spot').hidden = !movie || (!editor && !points.length);
+        $('zoomLevel').hidden = !movie;
+        $('autoZoom').hidden = !movie || (!editor && !shots.length);
+      }
+      // 时间线按媒体时间采样。手动调倍率、跳转重点时，暂停画面也能完成镜头过渡。
+      let shown = originalView,
+        transition,
+        transitionFrame;
+      function animateCamera() {
+        if (!movie?.videoWidth) return;
+        cancelAnimationFrame(transitionFrame);
+        transition = { from: shown, start: performance.now() };
+        function tick() {
+          drawMotion(movie.currentTime * 1000);
+          if (transition) transitionFrame = requestAnimationFrame(tick);
+        }
+        transitionFrame = requestAnimationFrame(tick);
+      }
+      function drawMotion(ms) {
+        if (!movie?.videoWidth) return;
+        const box = videoRect();
+        const pointer = pointerAt(motion.points, ms, box.height / box.width);
+        const target = cameraAt(motion, ms, pointer);
+        if ($('stage').classList.contains('marking')) {
+          transition = null;
+          shown = originalView;
+        } else if (transition) {
+          const progress = clamp((performance.now() - transition.start) / 480);
+          shown = mixCamera(transition.from, target, ease(progress));
+          if (progress >= 1) transition = null;
+        } else shown = target;
+        const { scale, dx, dy } = shown;
+        const level = $('zoomLevel');
+        const label =
+          scale === 1 && level.value.startsWith('auto') && motion.shots.length
+            ? level.value.split('-')[1] || '自动'
+            : Number(scale.toFixed(2)) + '×';
+        if (level.firstChild.data !== label) level.firstChild.data = label;
+        level.toggleAttribute('data-active', scale > 1);
+        const tx = (1 - scale) * box.left - dx * box.width,
+          ty = (1 - scale) * box.top - dy * box.height;
+        movie.style.transform = scale === 1 ? 'none' : `translate(${tx}px, ${ty}px) scale(${scale})`;
+        if (!pointer) return;
+        const focus = $('focus');
+        focus.hidden = !overlayVisible('spot');
+        const cursor = cursorAt(pointer, shown, ms);
+        const { x, y, button } = cursor;
+        $('stage').classList.toggle('pointing', !focus.hidden && y < 0.32);
+        $('caption').classList.toggle('above', !focus.hidden && y > 0.68);
+        if (!focus.hidden) {
+          focus.style.left = box.left + x * box.width + 'px';
+          focus.style.top = box.top + y * box.height + 'px';
+          focus.classList.toggle('clicked', !!button);
+          for (const name of ['pulse', 'fade', 'flash', 'press']) focus.style.setProperty('--' + name, cursor[name]);
+        }
+        return button;
+      }
+      function captionAt(rows, ms, idx, label, button) {
+        const t = rows[idx];
+        const offset = t ? ms - t.startMs : 0;
+        const toast = t?.cues?.findLast((c) => c.atMs <= offset && c.text);
+        const action = button ? ['', '左键点击', '中键点击', '右键点击', '向上滚动', '向下滚动'][button] : '';
         const message = toast && offset - toast.atMs < 1800 ? toast.text : label;
-        const title = [t ? idx + 1 + ' / ' + data.trials.length : '', action, message].filter(Boolean).join('  ·  ');
+        return [t ? idx + 1 + ' / ' + rows.length : '', action, message].filter(Boolean).join('  ·  ');
+      }
+      function highlight(ms, idx, label) {
+        const button = drawMotion(ms);
+        const caption = $('caption');
+        if (caption.hidden) return;
+        const t = data.trials[idx];
+        const title = captionAt(data.trials, ms, idx, label, button);
         if (caption.lastElementChild.textContent !== title) caption.lastElementChild.textContent = title;
-        caption.classList.toggle('above', !focus.hidden && pointer.y > 0.68);
         caption.dataset.state = t ? state(t) : '';
+      }
+      // 导出只合成录像及编排标记，不请求桌面录制权限，也不拍入播放器和检查清单。
+      let cursorShape;
+      function drawCursor(ctx, cursor, unit) {
+        ctx.save();
+        ctx.translate(cursor.x * ctx.canvas.width, cursor.y * ctx.canvas.height);
+        ctx.scale(unit, unit);
+        if (cursor.button) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 12 * cursor.pulse, 0, Math.PI * 2);
+          ctx.globalAlpha = cursor.fade;
+          ctx.fillStyle = '#ffdf7238';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#ffdf72';
+          ctx.stroke();
+          ctx.globalAlpha = cursor.flash;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffe788b0';
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        ctx.scale(cursor.press * 0.76, cursor.press * 0.76);
+        ctx.translate(-2, -1);
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 1.8;
+        ctx.fillStyle = '#15191c';
+        ctx.strokeStyle = '#fff';
+        cursorShape ??= new Path2D($('focus').querySelector('path').getAttribute('d'));
+        ctx.fill(cursorShape);
+        ctx.stroke(cursorShape);
+        ctx.restore();
+      }
+      function drawToast(ctx, text, verdict, above, unit) {
+        const w = ctx.canvas.width / unit,
+          h = ctx.canvas.height / unit;
+        ctx.save();
+        ctx.scale(unit, unit);
+        ctx.font = '500 14px system-ui, "Noto Sans CJK SC", sans-serif';
+        const max = Math.max(20, w * 0.92 - 46);
+        if (ctx.measureText(text).width > max) {
+          const chars = Array.from(text);
+          let lo = 0,
+            hi = chars.length;
+          while (lo < hi) {
+            const mid = (lo + hi + 1) >>> 1;
+            if (ctx.measureText(chars.slice(0, mid).join('') + '…').width > max) hi = mid - 1;
+            else lo = mid;
+          }
+          text = chars.slice(0, lo).join('') + '…';
+        }
+        const width = ctx.measureText(text).width + 46;
+        ctx.translate((w - width) / 2, above ? h * 0.05 : h * 0.95 - 34);
+        ctx.beginPath();
+        ctx.roundRect(0, 0, width, 34, 17);
+        ctx.fillStyle = '#111c';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(18, 17, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = verdict === '通过' ? '#278658' : verdict === '失败' ? '#c53933' : '#9299a3';
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 31, 17);
+        ctx.restore();
+      }
+      function composeFrame(ctx, video, plan, rows, gaps) {
+        const { width, height } = ctx.canvas;
+        const ms = video.currentTime * 1000;
+        const pointer = pointerAt(plan.points, ms, height / width);
+        const view = cameraAt(plan, ms, pointer);
+        const cursor = cursorAt(pointer, view, ms);
+        const unit = Math.min(width / 620, height / 320);
+        ctx.drawImage(video, -view.dx * width, -view.dy * height, width * view.scale, height * view.scale);
+        if (cursor) drawCursor(ctx, cursor, unit);
+        const { idx, label } = chapterAt(rows, gaps, ms);
+        const title = captionAt(rows, ms, idx, label, cursor?.button);
+        drawToast(ctx, title, idx >= 0 ? state(rows[idx]) : '', cursor?.y > 0.68, unit);
+      }
+      function recordEffects(source, rows, gaps, mode, signal) {
+        const plan = motionPlan(rows, mode);
+        const video = el('video');
+        video.muted = true;
+        video.playsInline = true;
+        const canvas = el('canvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx || !canvas.captureStream || !window.MediaRecorder || !ctx.roundRect || !window.Path2D)
+          throw Error('此浏览器不支持视频合成');
+        const chunks = [];
+        let recorder, stream, sourceStream, frame, timer;
+        return new Promise((resolve, reject) => {
+          const fail = (reason) => reject(Error(reason));
+          const abort = () => fail('已取消');
+          const hidden = () => {
+            if (document.hidden) fail('请保持卡片在前台，再次下载');
+          };
+          function timeout() {
+            clearTimeout(timer);
+            timer = setTimeout(() => fail('读取或编码超时'), 15000);
+          }
+          signal.addEventListener('abort', abort, { once: true });
+          document.addEventListener('visibilitychange', hidden, { signal });
+          video.onerror = () => fail('视频读取失败');
+          video.ontimeupdate = timeout;
+          timeout();
+          video.onloadeddata = async () => {
+            try {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              const draw = () => composeFrame(ctx, video, plan, rows, gaps);
+              draw();
+              stream = canvas.captureStream(30);
+              if (video.captureStream) {
+                sourceStream = video.captureStream();
+                for (const track of sourceStream.getAudioTracks()) stream.addTrack(track);
+              }
+              const audio = stream.getAudioTracks().length > 0;
+              const formats = [
+                audio ? 'video/mp4;codecs=avc1.42E02A,mp4a.40.2' : 'video/mp4;codecs=avc1.42E02A',
+                audio ? 'video/webm;codecs=vp9,opus' : 'video/webm;codecs=vp9',
+                'video/webm',
+                'video/mp4',
+              ];
+              const mimeType = formats.find((type) => MediaRecorder.isTypeSupported(type));
+              if (!mimeType) return fail('没有可用的视频编码器');
+              recorder = new MediaRecorder(stream, {
+                mimeType,
+                videoBitsPerSecond: Math.min(16000000, Math.max(2500000, canvas.width * canvas.height * 5)),
+              });
+              recorder.ondataavailable = (e) => {
+                if (e.data.size) chunks.push(e.data);
+              };
+              recorder.onerror = () => fail('视频编码失败');
+              recorder.onstop = () => {
+                if (!chunks.length) return fail('编码器没有输出视频');
+                resolve(new Blob(chunks, { type: mimeType.split(';')[0] }));
+              };
+              video.onended = () => {
+                cancelAnimationFrame(frame);
+                if (recorder.state === 'recording') recorder.stop();
+              };
+              await video.play();
+              if (signal.aborted) return;
+              recorder.start(1000);
+              let percent = -1;
+              const tick = () => {
+                try {
+                  draw();
+                  const next = Math.min(99, Math.floor((video.currentTime / video.duration) * 100));
+                  if (percent !== next) {
+                    percent = next;
+                    $('exportMessage').textContent = '正在合成带效果视频 ' + percent + '% · 请保持页面在前台';
+                  }
+                  frame = requestAnimationFrame(tick);
+                } catch {
+                  fail('画面合成失败');
+                }
+              };
+              tick();
+            } catch {
+              fail('浏览器无法合成此视频，请使用单文件卡片或更换浏览器');
+            }
+          };
+          video.src = source;
+        }).finally(() => {
+          clearTimeout(timer);
+          cancelAnimationFrame(frame);
+          if (recorder?.state === 'recording') recorder.stop();
+          for (const s of [stream, sourceStream]) s?.getTracks().forEach((track) => track.stop());
+          video.onloadeddata = video.onerror = video.ontimeupdate = video.onended = null;
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        });
+      }
+      let exporting, exportedVideo;
+      function clearExport() {
+        const save = $('saveAgain');
+        if (exportedVideo) URL.revokeObjectURL(save.href);
+        save.removeAttribute('href');
+        save.hidden = true;
+        exportedVideo = null;
+        $('exportState').hidden = true;
+      }
+      $('cancelExport').onclick = () => exporting?.abort();
+      $('closeExport').onclick = clearExport;
+      async function exportWithEffects() {
+        if (exporting) return;
+        clearExport();
+        const job = new AbortController();
+        exporting = job;
+        $('download').disabled = true;
+        $('exportMessage').textContent = '正在准备带效果视频…';
+        $('exportState').hidden = $('cancelExport').hidden = false;
+        $('closeExport').hidden = true;
+        try {
+          const rows = data.trials.map(({ startMs, endMs, label, checks, cues }) => ({ startMs, endMs, label, checks, cues }));
+          exportedVideo = await recordEffects(data.video, structuredClone(rows), data.gaps, motion.mode, job.signal);
+          const save = $('saveAgain');
+          save.href = URL.createObjectURL(exportedVideo);
+          save.download = (data.preview ? 'preview' : 'review') + '-effects.' + exportedVideo.type.split('/')[1];
+          save.hidden = false;
+          $('exportMessage').textContent = '已生成 ' + save.download;
+          save.click();
+        } catch (error) {
+          if (job.signal.aborted) clearExport();
+          else $('exportMessage').textContent = error.message + '。可从下载菜单保存未叠加的视频。';
+        } finally {
+          job.abort();
+          exporting = null;
+          $('download').disabled = false;
+          $('cancelExport').hidden = true;
+          $('closeExport').hidden = false;
+        }
       }
       function mark(e) {
         if (!movie?.videoWidth || !editing) return;
@@ -1718,17 +2307,21 @@
           y = (e.clientY - rect.top - top) / height;
         if (x < 0 || x > 1 || y < 0 || y > 1) return status('请在视频画面内选择位置。');
         const t = data.trials[current];
-        const atMs = Math.min(t.endMs - 1, Math.round(movie.currentTime * 1000)) - t.startMs;
-        (t.cues ??= []).push({ atMs, x, y, text: $('cueText').value.trim() || undefined });
+        const atMs = Math.max(0, Math.min(t.endMs - 1, Math.round(movie.currentTime * 1000)) - t.startMs);
+        (t.cues ??= []).push({ atMs, x, y, zoom: parseFloat($('cueZoom').value), text: $('cueText').value.trim() || undefined });
         t.cues.sort((a, b) => a.atMs - b.atMs);
         $('cueText').value = '';
         marking(false);
-        $('spot').setAttribute('aria-pressed', 'true');
+        setOverlay('spot', true);
+        if (parseFloat($('cueZoom').value) > 1) setZoomLevel('auto');
         redraw();
       }
       function marking(value) {
         $('stage').classList.toggle('marking', value);
-        if (movie) updatePlayback();
+        if (movie) {
+          updatePlayback();
+          drawMotion(movie.currentTime * 1000);
+        }
         $('pinFocus').textContent = value ? '取消标记' : '＋ 标记焦点';
         status(value ? '点击画面内要突出的地方。' : '');
       }
@@ -1736,8 +2329,7 @@
         movie.pause();
         marking(!$('stage').classList.contains('marking'));
       };
-      function paint(ms, follow = false) {
-        const rows = data.trials;
+      function chapterAt(rows, gaps, ms) {
         const idx = rows.findIndex((t) => ms >= t.startMs && ms < t.endMs);
         const active =
           idx < 0
@@ -1746,16 +2338,20 @@
                 rows.findLastIndex((t) => t.startMs <= ms),
               )
             : idx;
+        const gap = gaps?.find((t) => ms >= t.startMs && ms < t.endMs);
+        const label =
+          gap?.label ?? (idx < 0 && ms < rows[0].startMs ? '准备' : idx < 0 && ms < rows.at(-1).endMs ? '片段间隔' : rows[active].label);
+        return { idx, active, label };
+      }
+      function paint(ms, follow = false) {
+        const { idx, active, label } = chapterAt(data.trials, data.gaps, ms);
         const changed = current !== active;
         if (changed) showChapter(active);
         trackCheck(ms, changed, follow);
-        const gap = data.gaps?.find((t) => ms >= t.startMs && ms < t.endMs);
-        const label =
-          gap?.label ?? (idx < 0 && ms < rows[0].startMs ? '准备' : idx < 0 && ms < rows.at(-1).endMs ? '片段间隔' : rows[current].label);
         highlight(ms, idx, label);
         $('position').value = ms;
         $('time').textContent = movie ? stamp(ms) : String(current + 1);
-        $('total').textContent = '/ ' + (movie ? stamp(data.durationMs) : rows.length);
+        $('total').textContent = '/ ' + (movie ? stamp(data.durationMs) : data.trials.length);
         $('position').setAttribute('aria-valuetext', label + ' ' + stamp(ms));
       }
       let segment = 0,
@@ -1781,8 +2377,9 @@
         if (!t) return;
         segment = i;
         const ms = t.startMs + offset;
-        if ($('scope').value === 'custom' && (ms < start || ms >= end)) $('scope').value = 'all';
+        if ($('scope').value === 'custom' && (ms < start || ms >= end)) setScope('all');
         rangeChanged();
+        animateCamera();
         seek(ms);
       }
       function seek(ms) {
@@ -1807,6 +2404,7 @@
         $('localPlay').hidden = !(value && host === 'card' && typeof window.openai?.requestModal === 'function');
         $('editToggle').hidden = !editor || compact;
         if (value) {
+          closeMenu();
           movie?.pause();
           setWide(false);
         }
@@ -1817,7 +2415,7 @@
         const ms = Math.round(movie.currentTime * 1000);
         if (ms < a || ms >= b - 1 || movie.ended) seek(a);
         movie.play().catch((e) => {
-          if (e.name !== 'AbortError') status('请点击播放，或检查浏览器的视频编码支持。');
+          if (e.name !== 'AbortError' && !movie.error) status('请点击播放，或检查浏览器的视频编码支持。');
         });
       }
       function expandLocal() {
@@ -1834,6 +2432,7 @@
         else movie.pause();
       }
       $('close').onclick = async () => {
+        exporting?.abort();
         movie?.pause();
         if (host === 'modal' && typeof window.openai?.requestClose === 'function') {
           try {
@@ -1852,13 +2451,52 @@
       $('prev').onclick = () => go(current - 1);
       $('next').onclick = () => go(current + 1);
       $('loop').onclick = () => $('loop').setAttribute('aria-pressed', String($('loop').getAttribute('aria-pressed') !== 'true'));
-      $('spot').onclick = () => {
-        $('spot').setAttribute('aria-pressed', String($('spot').getAttribute('aria-pressed') !== 'true'));
-        $('spot').title = $('spot').getAttribute('aria-pressed') === 'true' ? '隐藏焦点与步骤提示' : '显示焦点与步骤提示';
-        symbol('spot');
-        paint(Number($('position').value));
-      };
-      $('download').onclick = hostDownload;
+      function setOverlay(id, visible) {
+        const button = $(id);
+        button.setAttribute('aria-pressed', String(visible));
+        const hint =
+          id === 'autoZoom' ? (visible ? '恢复原始画面' : '开启自动聚焦') : (visible ? '隐藏' : '显示') + button.getAttribute('aria-label');
+        if (host === 'inline') button.dataset.tooltip = hint;
+        else button.title = hint;
+        if (id === 'captions') $('caption').hidden = !visible;
+      }
+      const overlayIds = ['spot', 'captions', 'autoZoom'];
+      const overlayVisible = (id) => $(id).getAttribute('aria-pressed') === 'true';
+      function restoreOverlays(state) {
+        for (const id of overlayIds) {
+          const stored = state?.privateContent?.[id];
+          setOverlay(id, typeof stored === 'boolean' ? stored : true);
+        }
+        const level = state?.privateContent?.zoomLevel;
+        setZoomLevel(!overlayVisible('autoZoom') ? '1×' : Object.hasOwn(zoomOptions, level) ? level : 'auto');
+        if (current >= 0) paint(Number($('position').value));
+      }
+      function saveOverlays() {
+        if (host === 'inline' && window.openai?.setWidgetState) {
+          const privateContent = Object.fromEntries(overlayIds.map((id) => [id, overlayVisible(id)]));
+          privateContent.zoomLevel = $('zoomLevel').value;
+          window.openai.setWidgetState({ privateContent }).catch(() => {});
+        }
+      }
+      if (host === 'inline') {
+        window.addEventListener('openai:set_globals', (e) => {
+          const globals = e.detail?.globals;
+          if (globals && 'widgetState' in globals) restoreOverlays(globals.widgetState);
+        });
+      }
+      for (const id of overlayIds) {
+        $(id).onclick = () => {
+          setOverlay(id, !overlayVisible(id));
+          if (id === 'autoZoom') {
+            animateCamera();
+            setZoomLevel(overlayVisible(id) ? 'auto' : '1×');
+          }
+          paint(Number($('position').value));
+          saveOverlays();
+        };
+      }
+      $('original').onclick = $('saveAgain').onclick = hostDownload;
+      $('download').onclick = () => (movie ? exportWithEffects() : $('original').click());
       function setWide(value) {
         $('stage').classList.toggle('wide', value);
         $('theater').setAttribute('aria-pressed', String(value));
@@ -1886,13 +2524,127 @@
         }
       };
       document.addEventListener('fullscreenchange', () => setWide(false));
-      $('speed').onchange = () => (movie.playbackRate = parseFloat($('speed').value));
-      $('scope').onchange = () => {
+      // 播放器和编排器共用一个菜单，放在全屏区域内并避开窗口边缘。
+      const menu = $('choices');
+      let owner;
+      function closeMenu(restore = false) {
+        if (!owner) return;
+        menu.hidden = true;
+        owner.setAttribute('aria-expanded', 'false');
+        if (restore) owner.focus({ preventScroll: true });
+        owner = undefined;
+      }
+      function positionMenu() {
+        if (!owner) return;
+        if (!owner.isConnected || !owner.offsetWidth) return closeMenu();
+        const rect = owner.getBoundingClientRect();
+        const above = rect.top - 12;
+        const below = innerHeight - rect.bottom - 12;
+        const up = above >= menu.scrollHeight || above >= below;
+        menu.style.maxHeight = Math.max(50, up ? above : below) + 'px';
+        menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, rect.left + (rect.width - menu.offsetWidth) / 2)) + 'px';
+        menu.style.top = (up ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6) + 'px';
+      }
+      function choice(button, title, options, initial, change) {
+        button.classList.add('choice');
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-controls', 'choices');
+        button.setAttribute('aria-expanded', 'false');
+        button.title = title;
+        const display = (value) => {
+          const label = options[value];
+          button.value = value;
+          if (button.id === 'downloadOptions') button.replaceChildren(icon('down'));
+          else button.replaceChildren(document.createTextNode(label), icon('down'));
+          button.setAttribute('aria-label', title + '，' + label);
+        };
+        display(initial);
+        button.onclick = () => {
+          const alreadyOpen = owner === button;
+          closeMenu();
+          if (alreadyOpen) return;
+          owner = button;
+          menu.setAttribute('aria-label', title);
+          menu.replaceChildren();
+          for (const [value, label] of Object.entries(options)) {
+            const item = el('button', null, label);
+            const selected = button.value === value;
+            if (button.id === 'zoomLevel' && value === '1×') item.dataset.divider = '';
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', String(selected));
+            if (selected) item.append(icon('check'));
+            item.tabIndex = -1;
+            item.onclick = () => {
+              closeMenu(true);
+              display(value);
+              change?.(value);
+            };
+            menu.append(item);
+          }
+          button.setAttribute('aria-expanded', 'true');
+          menu.hidden = false;
+          positionMenu();
+          menu.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
+          menu.scrollTop = document.activeElement.offsetTop - (menu.clientHeight - document.activeElement.offsetHeight) / 2;
+        };
+        button.onkeydown = (e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (owner !== button) button.click();
+          }
+        };
+        return display;
+      }
+      menu.onkeydown = (e) => {
+        const items = Array.from(menu.children),
+          i = items.indexOf(e.target);
+        const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+        if (Number.isInteger(next)) {
+          e.preventDefault();
+          items[(next + items.length) % items.length].focus();
+        }
+        if (e.key === 'Tab') closeMenu(true);
+      };
+      document.addEventListener('pointerdown', (e) => {
+        if (owner && !menu.contains(e.target) && !owner.contains(e.target)) closeMenu();
+      });
+      window.addEventListener('resize', positionMenu);
+      document.addEventListener(
+        'scroll',
+        (e) => {
+          if (e.target !== menu) positionMenu();
+        },
+        true,
+      );
+      const speeds = ['0.25×', '0.5×', '0.75×', '1×', '1.25×', '1.5×', '2×'];
+      choice($('speed'), '播放速度', Object.fromEntries(speeds.map((v) => [v, v])), '1×', (v) => (movie.playbackRate = parseFloat(v)));
+      const setScope = choice($('scope'), '播放范围', { all: '全片', step: '当前步骤', custom: 'A–B' }, 'all', (value) => {
         segment = current;
         rangeChanged();
-        if ($('scope').value === 'step') seek(bounds()[0]);
-        if ($('scope').value === 'custom') movie.pause();
+        if (value === 'step') seek(bounds()[0]);
+        if (value === 'custom') movie.pause();
+      });
+      const zoomSteps = ['1.5×', '2×', '2.5×', '3×'];
+      const levels = Object.fromEntries(zoomSteps.map((v) => [v, v]));
+      const zoomOptions = {
+        auto: '自动聚焦 · 跟随标记',
+        ...Object.fromEntries(zoomSteps.map((v) => ['auto-' + v, '自动聚焦 · ' + v])),
+        '1×': '原始画面 1×',
+        ...Object.fromEntries(zoomSteps.map((v) => [v, '固定 · ' + v])),
       };
+      const displayZoom = choice($('zoomLevel'), '画面缩放', zoomOptions, 'auto', (v) => {
+        animateCamera();
+        setZoomLevel(v);
+        paint(Number($('position').value));
+        saveOverlays();
+      });
+      function setZoomLevel(value) {
+        displayZoom(value);
+        setOverlay('autoZoom', value !== '1×');
+        if (motion && value !== motion.mode) buildMotion();
+      }
+      restoreOverlays(host === 'inline' ? window.openai?.widgetState : null);
+      choice($('cueZoom'), '标记放大倍数', { '1×': '仅指针', ...levels }, '1×');
       function limit(which) {
         const ms = Math.round(movie.currentTime * 1000);
         if (which === 'reset') {
@@ -1936,6 +2688,11 @@
         paint(ms, !movie.paused);
       }
       document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && owner) {
+          e.preventDefault();
+          closeMenu(true);
+          return;
+        }
         if (e.key === 'Escape' && data) {
           if ($('stage').classList.contains('marking')) marking(false);
           else if ($('stage').classList.contains('wide')) setWide(false);
@@ -1951,6 +2708,13 @@
         if (!compact && e.key === 'ArrowRight') go(current + 1);
       });
       function redraw() {
+        buildMotion();
+        if (!motion.points.length) {
+          $('focus').hidden = true;
+          if (movie) movie.style.transform = 'none';
+          $('caption').classList.remove('above');
+          $('stage').classList.remove('pointing');
+        }
         $('editor').hidden = !editing;
         $('items').parentElement.classList.toggle('reviewing', !editing);
         $('stats').hidden = $('items').hidden = editing;
@@ -1962,6 +2726,33 @@
         updatePlayback();
       }
       function init() {
+        if (data.media) {
+          if (data.video) data.video = data.media[data.video];
+          for (const trial of data.trials) {
+            for (const image of trial.frames) {
+              image.name = image.file;
+              image.file = data.media[image.file];
+            }
+          }
+          delete data.media;
+        }
+        if (data.video) {
+          $('download').title = data.preview ? '下载带效果的预览' : '下载带效果视频';
+          symbol('download');
+          const options = $('downloadOptions');
+          options.hidden = false;
+          const reset = choice(
+            options,
+            '下载选项',
+            { effects: data.preview ? '带效果预览 · 默认' : '带效果视频 · 默认', original: data.preview ? '未叠加的压缩预览' : '原始视频' },
+            'effects',
+            (v) => {
+              reset('effects');
+              if (v === 'original') $('original').click();
+              else exportWithEffects();
+            },
+          );
+        }
         $('new').hidden = true;
         $('workspace').hidden = false;
         $('position').max = data.durationMs;
@@ -1990,15 +2781,22 @@
           movie.onplaying = () => {
             const tick = () => {
               if (movie.paused) return;
-              if (Math.abs(Number($('position').value) - movie.currentTime * 1000) >= 30) sync();
+              const time = movie.currentTime * 1000;
+              if (Math.abs(Number($('position').value) - time) >= 30) sync();
+              else drawMotion(time);
               ticker = requestAnimationFrame(tick);
             };
             cancelAnimationFrame(ticker);
             tick();
           };
-          movie.onerror = () => status('视频加载失败，请检查文件位置和浏览器的编码支持。');
+          movie.onerror = () =>
+            status(
+              data.video === 'review.mp4'
+                ? '请解压完整报告，确保 review.mp4 与 index.html 在同一目录，或打开单文件 card.html。'
+                : '视频加载失败，请用支持该视频编码的浏览器打开报告。',
+            );
           movie.src = data.video;
-          downloadLink(data.video, files[0]?.name || 'review.mp4');
+          downloadLink(data.video, files[0]?.name || (data.preview ? 'preview.mp4' : 'review.mp4'));
         }
         new ResizeObserver(() => revealStep()).observe($('items'));
         redraw();
@@ -2019,7 +2817,11 @@
         $('cueList').replaceChildren();
         for (const [i, c] of (t.cues ?? []).entries()) {
           const row = el('div', 'row');
-          const jump = el('button', null, stamp(t.startMs + c.atMs) + ' · ' + (c.text || '画面焦点'));
+          const jump = el(
+            'button',
+            null,
+            stamp(t.startMs + c.atMs) + ' · ' + (c.text || '画面焦点') + (c.zoom > 1 ? ' · ' + c.zoom + '×' : ''),
+          );
           jump.onclick = () => go(current, c.atMs);
           const remove = el('button', null, '移除');
           remove.onclick = () => {
@@ -2036,16 +2838,13 @@
           name.setAttribute('aria-label', '检查项 ' + (i + 1));
           name.value = c.label;
           name.oninput = () => (c.label = name.value);
-          const select = el('select');
-          select.setAttribute('aria-label', '结论 ' + (i + 1));
-          for (const s of states) select.add(new Option(s, s));
-          select.value = c.verdict || '待核对';
-          select.onchange = () => {
-            c.verdict = select.value;
+          const verdict = el('button');
+          choice(verdict, '结论 ' + (i + 1), Object.fromEntries(states.map((s) => [s, s])), c.verdict || '待核对', (value) => {
+            c.verdict = value;
             overview();
             current = -1;
             paint(Number($('position').value));
-          };
+          });
           const remove = el('button');
           remove.append(icon('close'));
           remove.title = '移除检查项';
@@ -2053,7 +2852,7 @@
             t.checks.splice(i, 1);
             redraw();
           };
-          row.append(name, select, remove);
+          row.append(name, verdict, remove);
           const note = el('input');
           note.placeholder = '核对依据（可选）';
           note.setAttribute('aria-label', '说明 ' + (i + 1));
@@ -2107,7 +2906,7 @@
         for (const c of cues) c.atMs -= ms - t.startMs;
         data.trials.splice(current + 1, 0, { label: '新片段', startMs: ms, endMs: t.endMs, checks: later, cues });
         t.endMs = ms;
-        $('scope').value = 'all';
+        setScope('all');
         rangeChanged();
         $('loop').setAttribute('aria-pressed', 'false');
         redraw();
@@ -2121,7 +2920,7 @@
         for (const cue of t.cues ?? []) (prev.cues ??= []).push({ ...cue, atMs: cue.atMs + t.startMs - prev.startMs });
         prev.endMs = t.endMs;
         data.trials.splice(current, 1);
-        $('scope').value = 'all';
+        setScope('all');
         rangeChanged();
         $('loop').setAttribute('aria-pressed', 'false');
         redraw();
