@@ -746,6 +746,8 @@ export interface RecordOptions {
   cursor?: boolean;
   /** Capture the full X11 display instead of cropping to the Minecraft window (x11grab only, default false). */
   fullScreen?: boolean;
+  /** Pin X11 capture to this decimal or hexadecimal window ID. Never falls back to the desktop. */
+  windowId?: string;
   /** Optional libx264/libx265 preset override (default: "ultrafast" for >= 45fps, else "veryfast"). */
   preset?: string;
   /** Milliseconds to wait after enabling on-demand rendering before capturing (default 250). */
@@ -782,6 +784,7 @@ export interface RecordingStatus {
   windowWidth?: number;
   windowHeight?: number;
   scaleFactor?: number;
+  /** Unix milliseconds. With an explicit X11 windowId this is the first captured frame's timestamp. */
   startedAt: number;
   elapsedMs: number;
 }

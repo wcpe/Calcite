@@ -25,6 +25,7 @@ metadata:
 | 在当前 Codex 对话里操作 | 使用已连接的 `calcite` 运行服务，先 `list_clients` 再 `get_state` | 指定 `client`，检查 `phase`、`probeConnected` 和 `game` |
 | 人工交互 | `calcite launch 127.0.0.1:25565 -V 1.21.11 -n Demo --render off`，只在目标确有授权测试服时运行 | 进服后 `:state`、`:help`、`:quit` |
 | 可重复脚本、事件、断言 | 本地项目引入 `@wcpe/calcite`，`new Client(options)`，在 `finally` 中 `await bot.stop()` | 读回状态或事件。全局 CLI 不会自动成为 Node 项目依赖 |
+| 可视化验收 | `calcite visual --help`，计划与采集见 `$calcite-visual-acceptance` | 截图或视频与状态回执逐项核对 |
 | 第三方能力 | `list_extensions`、`call_extension` 或加载可信 `--ext` JAR | 扩展开发见 `$calcite-probe-patterns`；测试方案见 `$calcite-e2e-testing` |
 
 ## 一次受控操作

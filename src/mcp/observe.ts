@@ -100,6 +100,10 @@ export function registerObserveTools({ server, manager }: ToolContext): void {
     },
   );
 
+  const windowId = z
+    .string()
+    .optional()
+    .describe('Pin x11grab to a verified X11 window ID (decimal or hexadecimal), without desktop fallback');
   const recordBackend = z
     .enum(['auto', 'framebuffer', 'x11grab'])
     .optional()
@@ -147,6 +151,7 @@ export function registerObserveTools({ server, manager }: ToolContext): void {
         width: recordWidth,
         height: recordHeight,
         scale: recordScale,
+        windowId,
         cursor: z.boolean().optional().describe('Draw the X11 mouse cursor (x11grab only, default true)'),
         fullScreen: z
           .boolean()
@@ -188,6 +193,7 @@ export function registerObserveTools({ server, manager }: ToolContext): void {
         width: recordWidth,
         height: recordHeight,
         scale: recordScale,
+        windowId,
         cursor: z.boolean().optional().describe('Draw the X11 mouse cursor (x11grab only, default true)'),
         fullScreen: z
           .boolean()

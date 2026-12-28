@@ -17,6 +17,13 @@ test('options merge keeps user keys and overrides managed ones', async (t) => {
   assert.equal(parseOptions(serializeOptions(map)).size, map.size);
 });
 
+test('low render distances still produce a valid simulation distance for visual testing', () => {
+  const options = defaultOptions({ renderDistance: 3 });
+  assert.equal(options.renderDistance, '3');
+  assert.equal(options.simulationDistance, '5');
+  assert.equal(defaultOptions({ renderDistance: 12 }).simulationDistance, '8');
+});
+
 test('defaultOptions sets the game language only when asked', () => {
   assert.equal(defaultOptions().lang, undefined);
   assert.equal(defaultOptions().inactivityFpsLimit, '"minimized"');

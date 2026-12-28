@@ -554,3 +554,56 @@ test('VideoRecorder rejects failed/short fixed clips, serializes concurrent star
   assert.equal(renderOff3, true, 'render must be restored to off after second session stops');
   assert.deepEqual(renderCalls3, [true, false]);
 });
+
+test('pinned recording selects exactly one X11 window and never falls back to the root display', async (t) => {
+  const tree = ' 0x200001 "Minecraft": () 980x600+0+0  +0+0\n 0x2a "Custom client": () 640x400+20+10  +20+10';
+  const root = { width: 1280, height: 720 };
+  const region = parseWindowGeometry(tree, root, '42');
+  assert.equal(region.windowId, '0x2a');
+  assert.equal(parseWindowGeometry(tree, root, '0x2b'), null);
+  const dir = await tempDir(t, 'visual-pinned-');
+  const host = {
+    gameDir: dir,
+    platform: 'linux',
+    getDisplay: () => ':101',
+    isHeadless: () => false,
+    isRenderDisabled: async () => false,
+    findBinary: () => '/test/ffmpeg',
+    detectRegion: async () => region,
+    probeFile: async () => ({ bytes: 1234, frames: 12 }),
+  };
+  const wrong = new VideoRecorder(host);
+  for (const opts of [
+    { windowId: '0' },
+    { windowId: '-1' },
+    { windowId: '0x2a', fullScreen: true },
+    { windowId: '42', backend: 'framebuffer' },
+  ]) {
+    await assert.rejects(wrong.start(opts), { code: 'bad_request' });
+  }
+  await assert.rejects(wrong.start({ windowId: '43' }), { code: 'record_failed' });
+  const first = Date.now() - 500;
+  const recorder = new VideoRecorder({
+    ...host,
+    spawnProcess: (_, args) => {
+      assert.equal(args[args.indexOf('-window_id') + 1], '42');
+      assert.ok(args[args.indexOf('-vf') + 1].endsWith('fps=' + args[args.indexOf('-framerate') + 1]));
+      assert.equal(args[args.indexOf('-i') + 1], ':101');
+      assert.ok(args.includes('-n') && !args.includes('-y'));
+      const pts = String(first * 1000);
+      const fake =
+        "process.stderr.write('n: 0 pts: " +
+        pts.slice(0, 10) +
+        "');setTimeout(()=>process.stderr.write('" +
+        pts.slice(10) +
+        " pts_time: 0'),50);process.stdin.once('data',()=>process.exit(0));";
+      return spawn(process.execPath, ['-e', fake], { stdio: ['pipe', 'ignore', 'pipe'] });
+    },
+  });
+  const status = await recorder.start({ windowId: '0x2a' });
+  try {
+    assert.equal(status.startedAt, first);
+  } finally {
+    await recorder.stop();
+  }
+});

@@ -38,6 +38,7 @@
   "files": [
     "dist",
     "skills",
+    "scripts/visual",
     "vendor/calcite-probe.jar",
     "vendor/calcite-hmc-agent.jar",
     "README.md",

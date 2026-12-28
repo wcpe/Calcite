@@ -1,0 +1,292 @@
+/** 在已经连接到目标子服的 Calcite 客户端旁使用。只接受专用本地 X11 显示器。 */
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, writeFile, rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { performance } from 'node:perf_hooks';
+
+const execute = promisify(execFile);
+const check = (ok, msg) => {
+  if (!ok) throw new Error(msg);
+};
+const integer = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
+const clock = () => Math.round(performance.now());
+
+function validate(steps) {
+  check(Array.isArray(steps) && steps.length <= 160, '输入序列过长或无效');
+  const held = new Set();
+  let delay = 0;
+  for (const step of steps) {
+    if (typeof step === 'number') {
+      check(integer(step, 0, 15000), '等待时间应为 0–15000 毫秒');
+      delay += step;
+      continue;
+    }
+    const match = typeof step === 'string' && /^([+-])([a-zA-Z0-9_]+|mouse[1-5])$/.exec(step);
+    check(match, '按键写作 +space、-space、+mouse1 等，间隔用数字毫秒');
+    const [, sign, name] = match;
+    check(sign === '+' ? !held.has(name) : held.has(name), '输入按下与释放不配对');
+    if (sign === '+') held.add(name);
+    else held.delete(name);
+  }
+  check(!held.size && delay <= 60000, '存在未释放的按键或单段等待超时');
+}
+
+export function validateTrial({ id, label, steps, settleMs = 1600, shotMs, allowScreen = false }, ids) {
+  check(typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id) && !ids.has(id), '场景 ID 缺失、重复或无效');
+  check(typeof label === 'string' && label.trim() && integer(settleMs, 100, 30000), '需要场景名称和有效的观察时长');
+  check(typeof allowScreen === 'boolean', 'allowScreen 必须是布尔值');
+  validate(steps);
+  const total = steps.reduce((n, step) => n + (typeof step === 'number' ? step : 0), settleMs);
+  check(shotMs === undefined || integer(shotMs, 0, total - 1), 'shotMs 必须在本段观察时长内');
+  ids.add(id);
+}
+
+export function evidenceMode(value = 'both') {
+  check(['video', 'screenshots', 'both'].includes(value), 'evidence 仅支持 video、screenshots 或 both');
+  return value;
+}
+
+export async function record(bot, config, scenario) {
+  const {
+    dir,
+    title,
+    subtitle = '',
+    player,
+    windowId,
+    fps = 20,
+    sampleMs = 40,
+    display = bot.status().display,
+    mode,
+    observe,
+    metadata = {},
+  } = config;
+  const evidence = evidenceMode(config.evidence);
+  const video = evidence !== 'screenshots';
+  check(/^:\d+(?:\.0)?$/.test(display) && bot.status().display === display, '仅使用与测试实例一致的专用本地 DISPLAY');
+  check(player && title && Number(windowId) > 0, '需要指定玩家、片名和已核实的游戏窗口 ID');
+  check(integer(fps, 5, 60) && integer(sampleMs, 15, 1000), '录制帧率或采样间隔无效');
+  const env = { ...process.env, DISPLAY: display };
+  const xdo = async (...args) => (await execute('xdotool', args, { env, timeout: 2000 })).stdout.trim();
+  let interrupted = false,
+    recording = false,
+    running = false;
+  const interrupt = () => {
+    interrupted = true;
+  };
+  const ensureLive = () => check(!interrupted && (!recording || bot.recording()), '录制被中断');
+  async function focused() {
+    ensureLive();
+    check(Number(await xdo('getwindowfocus')) === Number(windowId), '焦点不在指定的游戏窗口');
+  }
+  let dimension;
+  async function state(allowScreen) {
+    ensureLive();
+    const s = await bot.state();
+    const p = s.player;
+    check(p?.name === player && !s.loading && s.inGame !== false, '玩家已变更、断线或正在加载');
+    check(!mode || mode === p.gameMode, '游戏模式不匹配');
+    check(!s.screen || allowScreen, '有界面遮挡，停止发送按键');
+    dimension ??= p.dimension;
+    check(dimension === p.dimension, '测试过程中发生跨世界切换');
+    return s;
+  }
+
+  await focused();
+  await state(!!config.allowScreen);
+  await mkdir(dir, { recursive: false });
+  const journal = {
+    title,
+    subtitle,
+    metadata,
+    evidence,
+    captureFps: video ? fps : undefined,
+    sampleMs,
+    crf: video ? (config.crf ?? 19) : undefined,
+    cursor: video ? (config.cursor ?? true) : undefined,
+    trials: [],
+    gaps: [],
+    incomplete: true,
+  };
+  const save = async () => {
+    await writeFile(join(dir, 'run.part'), JSON.stringify(journal, null, 2));
+    await rename(join(dir, 'run.part'), join(dir, 'run.json'));
+  };
+  await save();
+  const held = new Set();
+  const send = async (down, name) => {
+    const mouse = /^mouse[1-5]$/.test(name);
+    if (down) held.add(name);
+    await xdo((mouse ? 'mouse' : 'key') + (down ? 'down' : 'up'), mouse ? name.slice(5) : name);
+    if (!down) held.delete(name);
+  };
+  const release = async () => {
+    for (const key of [...held].reverse()) await send(false, key).catch(() => {});
+    check(!held.size, '有按键未能释放，请关闭本次专用客户端');
+  };
+  let origin;
+  const ms = () => clock() - origin;
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+
+  async function gap(label, fn) {
+    check(!running, '按顺序执行场景和复位');
+    running = true;
+    const startMs = ms();
+    try {
+      ensureLive();
+      await fn();
+      await focused();
+      journal.gaps.push({ label, startMs, endMs: ms() });
+      await save();
+    } finally {
+      running = false;
+    }
+  }
+  async function trial({ id, label, steps, settleMs = 1600, detail = '', allowScreen = false, shotMs }) {
+    check(!running, '场景须串行执行');
+    validateTrial({ id, label, steps, settleMs, shotMs, allowScreen }, new Set(journal.trials.map((t) => t.id)));
+    running = true;
+    const history = [],
+      events = [],
+      images = [];
+    // 仅截图模式直接读游戏帧缓冲。录屏时从原片取帧，避免截图请求延迟输入采样。
+    const snap = async (phase) => {
+      await focused();
+      const requestedMs = ms();
+      const { png } = await bot.screenshot({ keep: false });
+      const receivedMs = ms();
+      await focused();
+      check(png?.length && png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), '客户端未返回 PNG');
+      await writeFile(join(dir, id + '-' + phase + '.png'), png, { flag: 'wx' });
+      images.push({ phase, requestedMs, receivedMs });
+    };
+    try {
+      await focused();
+      if (!video) {
+        await state(allowScreen);
+        await snap('before');
+      }
+      if (config.beforeTrial) await config.beforeTrial({ id });
+      const before = await state(allowScreen);
+      const startMs = ms();
+      const screens = [];
+      const append = ({ player: p, screen }) => {
+        const current = screen ?? null;
+        if (!screens.length || screens.at(-1)[1] !== current) screens.push([ms() - startMs, current]);
+        const values = [p.x, p.y, p.z, p.vx, p.vy, p.vz];
+        check(values.every(Number.isFinite) && typeof p.onGround === 'boolean', '缺少客户端位置、速度或着地读数');
+        history.push([ms() - startMs, ...values.map((n) => +n.toFixed(5)), Number(p.onGround)]);
+      };
+      append(before);
+      const cancel = new AbortController();
+      let inputMs, inputError;
+      const act = (async () => {
+        for (const step of steps) {
+          if (cancel.signal.aborted) return;
+          ensureLive();
+          if (typeof step === 'number') await sleep(step, undefined, { signal: cancel.signal });
+          else {
+            if (step[0] === '+') await focused();
+            if (cancel.signal.aborted) return;
+            await send(step[0] === '+', step.slice(1));
+            events.push([ms() - startMs, step]);
+          }
+        }
+        inputMs = ms() - startMs;
+      })().catch((e) => {
+        inputError = e;
+      });
+      try {
+        do {
+          await sleep(sampleMs);
+          if (inputError) throw inputError;
+          await focused();
+          append(await state(allowScreen));
+          if (!video && images.length === 1 && shotMs !== undefined && ms() - startMs >= shotMs) await snap('during');
+        } while (inputMs === undefined || ms() - startMs < inputMs + settleMs);
+      } finally {
+        cancel.abort();
+        await act;
+        await release();
+      }
+      const endMs = ms();
+      if (!video) {
+        check(shotMs === undefined || images.length === 2, '目标截图时间超出本段观察窗口');
+        await snap('after');
+        await state(allowScreen);
+      }
+      const row = {
+        id,
+        label,
+        startMs,
+        endMs,
+        detail,
+        shotMs,
+        inputMs,
+        settleMs,
+        images,
+        inputs: steps,
+        events,
+        screens,
+        history,
+        fps: before.fps,
+        mode: before.player.gameMode,
+        yaw: before.player.yaw,
+        pitch: before.player.pitch,
+      };
+      journal.trials.push(row);
+      await save();
+      if (observe) {
+        row.server = await observe({ id, start: journal.startedAt, startMs, endMs: row.endMs });
+        await save();
+      }
+      return row;
+    } finally {
+      running = false;
+    }
+  }
+  let ok = false;
+  try {
+    if (video) {
+      const status = await bot.startRecording({
+        backend: 'x11grab',
+        windowId,
+        output: join(dir, 'raw.mp4'),
+        fps,
+        crf: config.crf ?? 19,
+        cursor: config.cursor ?? true,
+      });
+      recording = true;
+      check(!status.region.fullScreen && Number(status.region.windowId) === Number(windowId), '窗口与预期不符');
+      journal.startedAt = new Date(status.startedAt).toISOString();
+      origin = clock() - (Date.now() - status.startedAt);
+    } else {
+      origin = clock();
+      journal.startedAt = new Date().toISOString();
+    }
+    await sleep(350);
+    await scenario({ trial, gap });
+    check(!running && journal.trials.length, '场景未完成或未采集到输入');
+    await sleep(400);
+    ensureLive();
+    ok = true;
+  } finally {
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+    try {
+      await release();
+    } finally {
+      if (recording) {
+        const { durationMs, width, height, frames, fps, bytes, backend, encoder } = await bot.stopRecording();
+        journal.video = { durationMs, width, height, frames, fps, bytes, backend, encoder };
+        check(fps === journal.captureFps, '成片帧率与采集计划不符，请检查 FFmpeg');
+        check(frames > 0 && durationMs >= (journal.trials.at(-1)?.endMs ?? 0), '原片缺少可核实的帧或未覆盖最后一个场景');
+      }
+    }
+    journal.incomplete = !ok;
+    await save();
+  }
+  return journal;
+}
