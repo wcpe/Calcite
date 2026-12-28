@@ -1,15 +1,134 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
 async function dataUrl(path) {
   const ext = extname(path).slice(1).replace(/^jpg$/, 'jpeg');
-  const type = ext === 'mp4' ? 'video/mp4' : 'image/' + ext;
+  const type = ext === 'mp4' || ext === 'webm' ? 'video/' + ext : 'image/' + ext;
   return 'data:' + type + ';base64,' + (await readFile(path, 'base64'));
 }
 
+// 仅为可整段交付的短片生成本地兼容副本。既不替换原片，也不占用原片的预览预算。
+export async function compatibilityVideo(dir, original) {
+  if (!original || original.durationMs > 60000) return;
+  const work = await mkdtemp(join(dir, '.compat-'));
+  try {
+    const webm = join(work, 'review.webm');
+    execFileSync(
+      'ffmpeg',
+      [
+        '-nostdin',
+        '-v',
+        'error',
+        '-n',
+        '-protocol_whitelist',
+        'file',
+        '-f',
+        'mov',
+        '-threads',
+        '2',
+        '-i',
+        join(dir, 'review.mp4'),
+        '-map',
+        '0:v:0',
+        '-map_metadata',
+        '-1',
+        '-map_chapters',
+        '-1',
+        '-an',
+        '-filter_threads',
+        '2',
+        '-fps_mode',
+        'passthrough',
+        '-c:v',
+        'libvpx-vp9',
+        '-threads',
+        '3',
+        '-row-mt',
+        '1',
+        '-deadline',
+        'good',
+        '-cpu-used',
+        '4',
+        '-crf',
+        '31',
+        '-b:v',
+        '0',
+        '-pix_fmt',
+        'yuv420p',
+        '-fs',
+        '8388608',
+        webm,
+      ],
+      { stdio: 'pipe', timeout: 60000 },
+    );
+    // -fs 达到上限时 ffmpeg 也可能返回成功，截短的副本不能与原有检查点共用。
+    const duration = Number(
+      execFileSync('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=duration', '-of', 'csv=p=0', webm], {
+        encoding: 'utf8',
+      }),
+    );
+    if (!Number.isFinite(duration) || Math.abs(duration * 1000 - original.durationMs) > 2) return;
+    await rename(webm, join(dir, 'review.webm'));
+    return 'review.webm';
+  } catch {
+    // 部分 FFmpeg 构建没有 VP9 编码器，保留完整的 MP4 交付流程。
+    return;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+export async function cardFallbacks(dir, view) {
+  if (!view.video) return {};
+  const webm = view.webm && (view.media?.[view.webm] ?? (await dataUrl(join(dir, view.webm))));
+  const stills = [];
+  // 只使用已交付的过程帧，供不允许播放任何视频的宿主逐步查看。
+  for (const trial of view.trials) {
+    const frame = trial.frames.find((f) => f.phase === 'during');
+    if (!frame) return { webm };
+    try {
+      const image = execFileSync(
+        'ffmpeg',
+        [
+          '-nostdin',
+          '-v',
+          'error',
+          '-protocol_whitelist',
+          'file',
+          '-threads',
+          '1',
+          '-i',
+          join(dir, frame.file),
+          '-frames:v',
+          '1',
+          '-filter_threads',
+          '1',
+          '-vf',
+          "scale='min(384,iw)':-2",
+          '-q:v',
+          '6',
+          '-threads',
+          '1',
+          '-f',
+          'image2pipe',
+          '-c:v',
+          'mjpeg',
+          'pipe:1',
+        ],
+        { stdio: 'pipe' },
+      );
+      if (!image.length) return { webm };
+      stills.push('data:image/jpeg;base64,' + image.toString('base64'));
+    } catch {
+      return { webm };
+    }
+  }
+  return { webm, stills };
+}
+
 // 单文件预览只内嵌已经过校验、写入报告目录的媒体。轨迹和服务端回执仍只保存在 evidence.json。
-export async function reportMedia(dir, files) {
+export async function reportMedia(dir, files, optional) {
   let remaining = 64 * 1024 ** 2;
   for (const file of files) {
     remaining -= (await stat(join(dir, file))).size;
@@ -20,6 +139,8 @@ export async function reportMedia(dir, files) {
   }
   const media = {};
   for (const file of files) media[file] = await dataUrl(join(dir, file));
+  // 兼容副本不能挤掉原本可离线打开的原片与截图。
+  if (optional && (await stat(join(dir, optional))).size <= remaining) media[optional] = await dataUrl(join(dir, optional));
   return media;
 }
 

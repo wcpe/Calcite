@@ -249,6 +249,43 @@ test('visual template writes an offline editor and refuses to replace existing f
   assert.equal(await readFile(out, 'utf8'), html);
 });
 
+test('review media labels distinguish screenshots, legacy movies and encoded frame rates', async () => {
+  const html = await readFile(new URL('../scripts/visual/review.html', import.meta.url), 'utf8');
+  const source = html.slice(html.indexOf('function mediaLabel('), html.indexOf('function updateTitle()'));
+  const mediaLabel = runInNewContext(source + '\nmediaLabel');
+  assert.equal(mediaLabel(undefined, null), '截图');
+  assert.equal(mediaLabel(undefined, 'review.mp4'), '视频');
+  assert.equal(mediaLabel({ width: 854, height: 480 }, 'review.mp4'), '854 × 480');
+  assert.equal(mediaLabel({ width: 854, height: 480, fps: 29.97 }, 'review.mp4'), '854 × 480 · 29.97 FPS');
+});
+
+test('embedded playback retries each local format without changing its download bytes', async () => {
+  const html = await readFile(new URL('../scripts/visual/review.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('function* playbackSources('), html.indexOf('function loadPlayback('));
+  const sources = runInNewContext(code + '\nplaybackSources', { URL, Blob, atob });
+  const mp4 = 'data:video/mp4;base64,YWJj';
+  const webm = 'data:video/webm;base64,ZGVm';
+  const list = [...sources(mp4, webm)];
+  assert.deepEqual([list[1], list[3]], [mp4, webm]);
+  for (const [index, type, contents] of [
+    [0, 'video/mp4', 'abc'],
+    [2, 'video/webm', 'def'],
+  ]) {
+    const url = list[index];
+    try {
+      assert.match(url, /^blob:/);
+      const response = await fetch(url);
+      assert.equal(response.headers.get('content-type'), type);
+      assert.equal(await response.text(), contents);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  assert.deepEqual([...sources('review.mp4')], ['review.mp4']);
+  const plain = runInNewContext(code + '\nplaybackSources', { URL: {} });
+  assert.deepEqual([...plain(mp4, webm)], [mp4, webm]);
+});
+
 test('preview and video export share smooth focus, manual scaling and timed clicks', async () => {
   // 仅运行仓库模板内的纯时间轴函数，不读用户报告或媒体。
   const html = await readFile(new URL('../scripts/visual/review.html', import.meta.url), 'utf8');
@@ -367,6 +404,7 @@ test('opt-in review card embeds local media and cues without input history or se
     env: { ...process.env, CALCITE_HOME: dir },
   });
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /默认内联展示 1 段/);
   const id = result.stdout.match(/reviewId ([0-9a-f]{64})/)[1];
   const data = JSON.parse(await readFile(join(dir, 'review-cards', id + '.json'), 'utf8'));
   assert.deepEqual(data.trials[0].cues, cues);
@@ -378,6 +416,17 @@ test('opt-in review card embeds local media and cues without input history or se
     assert.deepEqual(JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]), data);
     if (name === 'inline.html') assert.doesNotMatch(html, /<(?:html|head|body)(?:>| )/i);
   }
+  const isolated = join(dir, 'isolated');
+  await writeFile(join(out, 'review-cards'), 'blocked');
+  const rerender = spawnSync(process.execPath, [cli, 'visual', 'render', path, '--card', '--out', isolated], {
+    encoding: 'utf8',
+    env: { ...process.env, CALCITE_HOME: out },
+  });
+  assert.equal(rerender.status, 0, rerender.stderr);
+  const manifest = JSON.parse(await readFile(join(isolated, 'cards.json'), 'utf8'));
+  assert.equal(manifest.defaultDisplay, 'inline');
+  assert.deepEqual(manifest.host, []);
+  assert.equal(await readFile(join(isolated, manifest.inline[0].file), 'utf8'), await readFile(join(out, 'inline.html'), 'utf8'));
 });
 
 test('a detached video report plays original media while the inline preview preserves timing and verdicts', async (t) => {
@@ -435,6 +484,12 @@ test('a detached video report plays original media while the inline preview pres
   assert.equal(full.trials[0].frames.length, 3);
   for (const { file } of full.trials[0].frames) assert.match(full.media[file], /^data:image\/png;base64,/);
   assert.equal(card.video, full.media[full.video]);
+  assert.match(card.stills[0], /^data:image\/jpeg;base64,/);
+  if (spawnSync('ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout.includes('libvpx-vp9')) {
+    assert.equal(full.webm, 'review.webm');
+    assert.equal(card.webm, 'data:video/webm;base64,' + (await readFile(join(out, full.webm), 'base64')));
+    assert.equal(card.webm, full.media[full.webm]);
+  }
   assert.equal(inline.preview, true);
   assert.match(inline.video, /^data:video\/mp4;base64,/);
   assert.equal(inline.durationMs, 4000);
@@ -453,6 +508,7 @@ test('a detached video report plays original media while the inline preview pres
   assert.equal(info.width, 640);
   assert.deepEqual(inline.videoInfo, info);
   const manifest = JSON.parse(await readFile(join(out, 'cards.json'), 'utf8'));
+  assert.equal(manifest.defaultDisplay, 'inline');
   assert.equal(manifest.host[0].preview, false);
   assert.equal(manifest.inline[0].preview, true);
   assert.equal(manifest.inline[0].video.fps, 20);

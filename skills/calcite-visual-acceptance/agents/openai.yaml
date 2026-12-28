@@ -1,4 +1,4 @@
 interface:
   display_name: 'Calcite 可视化验收'
   short_description: '真机验收默认录屏、截取关键帧，并在对话中展示可交互的验收卡片'
-  default_prompt: '请用 $calcite-visual-acceptance 做真机验收，录屏和截图，核对检查项后展示回放卡片，宿主不支持时内联展示。'
+  default_prompt: '请用 $calcite-visual-acceptance 做真机验收，录屏和截图，核对检查项后直接在对话中内联展示回放卡片。'
