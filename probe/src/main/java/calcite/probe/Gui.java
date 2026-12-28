@@ -313,16 +313,6 @@ final class Gui implements Ops.Module {
     }
 
     /**
-     * Calls {@code mouseClicked}/{@code mouseReleased} through the client mappings — production
-     * runtimes carry obfuscated names, so a literal-name lookup would silently fail there.
-     * A missing method is a hard failure: clicking nothing silently is worse than failing loudly.
-     *
-     * <p>Two API generations exist: up to 1.21.8 screens take {@code (double,double,int)}; since the
-     * input-event refactor (1.21.9+) the same methods take {@code (MouseButtonEvent[,boolean])}. The
-     * legacy shape is preferred when present — it needs no event construction — and the event shape
-     * is assembled reflectively otherwise, so one probe serves both generations.
-     */
-    /**
      * Calls {@code mouseMoved} so hover state updates through the same chain a real pointer uses.
      * Legacy {@code (double,double)} is the shape 1.14.4–1.20.1 (and later) screens take.
      */
@@ -335,6 +325,16 @@ final class Gui implements Ops.Module {
         throw new ProbeException("unsupported", "Screen method not found on this client: mouseMoved");
     }
 
+    /**
+     * Calls {@code mouseClicked}/{@code mouseReleased} through the client mappings — production
+     * runtimes carry obfuscated names, so a literal-name lookup would silently fail there.
+     * A missing method is a hard failure: clicking nothing silently is worse than failing loudly.
+     *
+     * <p>Two API generations exist: up to 1.21.8 screens take {@code (double,double,int)}; since the
+     * input-event refactor (1.21.9+) the same methods take {@code (MouseButtonEvent[,boolean])}. The
+     * legacy shape is preferred when present — it needs no event construction — and the event shape
+     * is assembled reflectively otherwise, so one probe serves both generations.
+     */
     private void invokeMouse(Object screen, String name, double sx, double sy, int button) throws Exception {
         Method legacy = ref.method(screen.getClass(), name, 3, "double", "double", "int");
         if (legacy != null) {
