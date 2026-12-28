@@ -119,12 +119,14 @@ Calcite 发布包内包含五个通用技能。`calcite skills list` 列出技�
 
 ### 可视化验收
 
-[`$calcite-visual-acceptance`](skills/calcite-visual-acceptance/SKILL.md) 支持 `screenshots` 原生截图、`video` 连续录像、`both` 录像加关键帧。在空目录中导出 [单人世界示例](skills/calcite-visual-acceptance/assets/singleplayer.json)。按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 检查 Linux 依赖和实例名。确认可以创建隔离测试存档后执行 `record`。已有素材可直接离线处理。
+[`$calcite-visual-acceptance`](skills/calcite-visual-acceptance/SKILL.md) 支持 `screenshots` 原生截图、`video` 连续录像、`both` 录像加关键帧。推荐使用带注释的 [YAML 计划](skills/calcite-visual-acceptance/assets/singleplayer.yaml)（`.yaml` 或 `.yml`），也可直接使用 [JSON 计划](skills/calcite-visual-acceptance/assets/singleplayer.json)。两种格式共用校验和执行流程。
+
+在空目录中导出单人世界示例。按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 检查 Linux 依赖和实例名。确认可以创建隔离测试存档后执行 `record`。已有素材可直接离线处理。
 
 ```bash
-calcite skills read calcite-visual-acceptance/assets/singleplayer.json > plan.json
-calcite visual check plan.json
-calcite visual record plan.json
+calcite skills read calcite-visual-acceptance/assets/singleplayer.yaml > plan.yaml
+calcite visual check plan.yaml
+calcite visual record plan.yaml
 calcite visual render visual-run --out preview
 ```
 

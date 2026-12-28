@@ -18,6 +18,6 @@ description: 用 Calcite 做 Minecraft Java 真机可视化验收。用户要截
 ## 执行与复核
 
 1. 已有素材时直接读 [离线处理与判读](references/evidence.md)。单次看图可直接调用 `screenshot`，短片可用 `record_clip`。新建联机测试先读 [实例、资源包与恢复](references/session.md)，确认是获准的隔离角色、实例、子服和资源包。
-2. 按 [计划与录制](references/recording.md) 生成 JSON，先运行 `calcite visual check plan.json`。只在已授权的测试目标上交互执行 `calcite visual record plan.json`。逐个场景串行，按实际结果读回。中断也要恢复角色、开关和本次进程。
+2. 按 [计划与录制](references/recording.md) 准备验收计划。新计划优先用 [YAML](assets/singleplayer.yaml)（`.yaml` 或 `.yml`），已有 [JSON](assets/singleplayer.json) 计划可直接复用。先运行 `calcite visual check plan.yaml`，核实授权后再交互执行 `calcite visual record plan.yaml`。两个命令用同一文件。逐个场景串行，按实际结果读回。中断也要恢复角色、开关和本次进程。
 3. 用 `calcite visual render RUN --out PREVIEW`，打开报告，逐个查看原图或连续片段。模型显示、攻击动画、命中和实际扣血分别核实。状态更新成功不能证明画面正确，单张截图不能证明没有回滚。用户只要排查时不改代码。
 4. 记录判据、实际结果、关键时间与缺失证据。没有足够证据就保留待核对或标明证据不足。复查画面和 JSON，按 [出片与交付](references/evidence.md) 输出本地报告与可选压缩包。按用户要求逐组停下等待审批，不主动上传或操作远程分支。

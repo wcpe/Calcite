@@ -84,13 +84,14 @@ const visual = program.command('visual').description('Capture and review screens
 
 // Keep live input opt-in. Import and rendering use only local files and never launch a client.
 for (const [name, description, script, option] of [
-  ['check', 'Check a visual acceptance plan without launching Minecraft', 'run.mjs', '--check'],
-  ['record', 'Run a supervised visual acceptance plan against a test client', 'run.mjs', '--live'],
+  ['check', 'Check a YAML or JSON plan without launching Minecraft', 'run.mjs', '--check'],
+  ['record', 'Run a supervised YAML or JSON plan against a test client', 'run.mjs', '--live'],
   ['import', 'Convert an existing video, start timestamp and trial log', 'import_run.py', ''],
   ['render', 'Produce a review report, screenshots or video and an optional ZIP', 'render.py', ''],
 ] as const) {
   const child = visual.command(name).description(description);
-  if (option) child.argument('<plan>', 'JSON file describing the authorized test instance and trials');
+  if (option)
+    child.argument('<plan>', 'YAML file (.yaml recommended, .yml supported) or JSON file (.json) describing the test instance and trials');
   else child.helpOption(false).allowUnknownOption().argument('[options...]', 'use --help for file options');
   child.action(async (arg: string | string[]) => {
     const path = fileURLToPath(new URL('../scripts/visual/' + script, import.meta.url));

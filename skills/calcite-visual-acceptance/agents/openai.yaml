@@ -1,4 +1,4 @@
 interface:
   display_name: 'Calcite 可视化验收'
   short_description: '用真实 Minecraft 客户端截图或录屏，核对参数与服务端回执并生成验收报告'
-  default_prompt: '请用 $calcite-visual-acceptance 对指定实例做可视化验收，按场景提供截图或视频、输入参数、服务端回执与未测项。'
+  default_prompt: '请用 $calcite-visual-acceptance 对指定实例做可视化验收。优先用 YAML 编写新计划，也可复用 JSON。按场景提供截图或视频、输入参数、服务端回执与未测项。'

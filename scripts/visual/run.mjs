@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { evidenceMode, record, validateTrial } from './capture.mjs';
 import { flight, dodge } from './movement.mjs';
+import { parsePlan } from './plan.mjs';
 import { serverLog } from './server-log.mjs';
 
 async function sha(file) {
@@ -19,8 +20,8 @@ async function sha(file) {
 
 async function main() {
   const [, , flag, file] = process.argv;
-  if (!['--check', '--live'].includes(flag) || !file) throw Error('请使用 calcite visual check 或 record 并指定场景 JSON 路径');
-  const c = JSON.parse(await readFile(file, 'utf8'));
+  if (!['--check', '--live'].includes(flag) || !file) throw Error('请使用 calcite visual check 或 record 并指定 YAML 或 JSON 计划');
+  const c = parsePlan(file, await readFile(file, 'utf8'));
   const sdk = process.env.CALCITE_SDK || fileURLToPath(new URL('../../dist/index.js', import.meta.url));
   if (!existsSync(sdk)) throw Error('请将 CALCITE_SDK 指向已安装的 Calcite dist/index.js');
   for (const k of ['instance', 'target', 'version', 'player', 'title', 'out', 'mode'])

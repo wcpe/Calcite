@@ -1,0 +1,38 @@
+# 首次运行前确认实例名空闲。create 为 true 时允许新建测试存档。
+instance: visual-demo
+world:
+  name: VisualDemo
+  create: true
+  gameMode: creative
+target: Local
+version: '1.20.1'
+player: DemoPlayer
+mode: creative
+title: 单人世界 · 跳跃与物品栏
+
+# screenshots 仅截图，video 仅视频，both 同时输出视频和关键帧。
+evidence: both
+out: visual-run # 重跑时改用新目录
+fps: 20
+sampleMs: 40
+cursor: false
+
+# + 表示按下，- 表示释放，数字是等待毫秒数。
+trials:
+  - id: jump
+    label: 原地跳跃
+    steps: ['+space', 130, '-space']
+    shotMs: 325
+    settleMs: 1500
+  - id: open
+    label: 打开物品栏
+    steps: ['+e', 110, '-e']
+    allowScreen: true
+    shotMs: 735
+    settleMs: 1550
+  - id: close
+    label: 关闭物品栏
+    steps: ['+Escape', 110, '-Escape']
+    allowScreen: true
+    shotMs: 570
+    settleMs: 1300

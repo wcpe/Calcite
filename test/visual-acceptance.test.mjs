@@ -4,7 +4,9 @@ import { appendFile, readFile, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stringify } from 'yaml';
 import { listSkills, readSkill, installSkills } from '../dist/skills.js';
+import { parsePlan } from '../scripts/visual/plan.mjs';
 import { evidenceMode, validateTrial } from '../scripts/visual/capture.mjs';
 import { serverLog } from '../scripts/visual/server-log.mjs';
 import { flight, dodge } from '../scripts/visual/movement.mjs';
@@ -23,8 +25,10 @@ test('visual skill can be discovered, read and installed independently of the pl
   assert.match(read.content, /calcite visual check/);
   await installSkills({ project: true, root });
   assert.equal(await readFile(join(root, '.agents', 'skills', name, read.path), 'utf8'), read.content);
-  const sample = await readSkill(name + '/assets/singleplayer.json');
-  const plan = JSON.parse(sample.content);
+  const sample = await readSkill(name + '/assets/singleplayer.yaml');
+  const json = await readSkill(name + '/assets/singleplayer.json');
+  const plan = parsePlan(sample.path, sample.content);
+  assert.deepEqual(plan, JSON.parse(json.content));
   assert.equal(plan.server, undefined);
   assert.equal(plan.world.create, true);
   assert.equal(plan.out, 'visual-run');
@@ -32,7 +36,59 @@ test('visual skill can be discovered, read and installed independently of the pl
   for (const row of plan.trials) validateTrial(row, ids);
   assert.deepEqual([...ids], ['jump', 'open', 'close']);
   assert.equal(await readFile(join(root, '.agents', 'skills', name, sample.path), 'utf8'), sample.content);
+  assert.equal(await readFile(join(root, '.agents', 'skills', name, json.path), 'utf8'), json.content);
   assert.match(visual('--help').stdout, /render/);
+  assert.match(visual('check', '--help').stdout, /\.yaml recommended/);
+  assert.match(visual('record', '--help').stdout, /\.json/);
+});
+
+test('YAML and JSON support equivalent scalar types, quoted keys and UTF-8 BOM', () => {
+  const source = "\uFEFF# 按键和等待时长\r\nsteps: ['+1', 100, '-1']\r\nlabel: 跳跃 # 注释\r\ncursor: false\r\nversion: '1.20'";
+  const plan = { steps: ['+1', 100, '-1'], label: '跳跃', cursor: false, version: '1.20' };
+  for (const ext of ['yaml', 'yml', 'YAML']) assert.deepEqual(parsePlan('input.' + ext, source), plan);
+  for (const file of ['input.json', 'input.JSON', 'input']) assert.deepEqual(parsePlan(file, '\uFEFF' + JSON.stringify(plan)), plan);
+  assert.deepEqual(parsePlan('plan.yml', 'one: &keys [a, b]\ntwo: *keys'), { one: ['a', 'b'], two: ['a', 'b'] });
+});
+
+test('plan loading rejects ambiguous input and reports locations without echoing private data', () => {
+  for (const [file, input, error] of [
+    ['bad.yaml', 'title: sample\ntitle: PRIVATE_VALUE', /第 2 行第 1 列.*键名重复/],
+    ['bad.yml', 'title: PRIVATE_VALUE\n---\ntitle: next', /每份文件只允许一个计划/],
+    ['bad.yaml', 'title: !unknown PRIVATE_VALUE', /不支持的标签/],
+    ['bad.yaml', 'value: &a [*a]', /循环引用/],
+    ['bad.yaml', 'value: .inf', /有限值/],
+    ['bad.yaml', 'key: [PRIVATE_VALUE', /第 1 行/],
+    ['bad.json', 'title: PRIVATE_VALUE', /JSON 计划语法/],
+    ['bad.txt', '{}', /\.yaml/],
+    ['bad.yml', '', /顶层/],
+    ['bad.json', '[]', /顶层/],
+  ]) {
+    assert.throws(
+      () => parsePlan(file, input),
+      (err) => {
+        assert.match(err.message, error);
+        assert.doesNotMatch(err.message, /PRIVATE_VALUE/);
+        return true;
+      },
+    );
+  }
+});
+
+test('check and record apply the same trial validation before any client starts', async (t) => {
+  const root = await tempDir(t, 'visual formats ');
+  const sample = await readSkill('calcite-visual-acceptance/assets/singleplayer.json');
+  const plan = JSON.parse(sample.content);
+  plan.trials = [{ id: 'invalid', label: 'Too long', steps: [16000] }];
+  for (const ext of ['yaml', 'yml', 'json']) {
+    const file = join(root, 'test plan.' + ext);
+    await writeFile(file, ext === 'json' ? JSON.stringify(plan) : stringify(plan));
+    for (const command of ['check', 'record']) {
+      const result = visual(command, file);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /等待时间应为/);
+    }
+  }
+  assert.equal((await readdir(root)).length, 3);
 });
 
 test('preflight rejects conflicting plans and unbalanced inputs before opening a client', async (t) => {
