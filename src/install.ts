@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureHmc, hmcJavaHome, hmcListEntry, hmcQuote, hmcVersionArgs, runHmc, writeHmcProfile } from './hmc.js';
+import { ensureHmc, hmcJavaHome, hmcListEntry, hmcMinecraftProperties, hmcQuote, hmcVersionArgs, runHmc, writeHmcProfile } from './hmc.js';
 import { ensureJava, ensureLauncherJava, findJavaInstalls, type JavaInstall } from './java.js';
 import { findLoader, formatLoader, parseLoader, type InstalledLoader, type LoaderSpec } from './loaders.js';
 import { withLock } from './lock.js';
@@ -149,7 +149,7 @@ async function hmcDryLaunch(paths: CalcitePaths, json: VersionJson, loader: Load
       hmcJar: rt.hmcJar,
       location,
       props: {
-        'hmc.files.mc': paths.minecraft,
+        ...hmcMinecraftProperties(paths.minecraft),
         'hmc.files.game': join(location, 'game'),
         'hmc.java.versions': hmcListEntry(hmcJavaHome(rt.java.path)),
         'hmc.java.download': 'false',

@@ -1,23 +1,32 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { download, hashFile, httpJson } from './net.js';
+import { z } from 'zod';
+import { download, httpJson } from './net.js';
 import type { CalcitePaths } from './paths.js';
 
 export const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 
-export interface ManifestVersion {
-  id: string;
-  /** "release", "snapshot", "old_beta" or "old_alpha". */
-  type: string;
-  url: string;
-  sha1: string;
-  releaseTime: string;
-}
+const manifestVersion = z
+  .object({
+    id: z.string().regex(/\S/),
+    /** "release", "snapshot", "old_beta" or "old_alpha". */
+    type: z.string().regex(/\S/),
+    url: z.string().url(),
+    sha1: z.string().regex(/^[0-9a-f]{40}$/i),
+    releaseTime: z.string().regex(/\S/),
+  })
+  .passthrough();
 
-export interface Manifest {
-  latest: { release: string; snapshot: string };
-  versions: ManifestVersion[];
-}
+const manifestSchema = z
+  .object({
+    latest: z.object({ release: z.string(), snapshot: z.string() }),
+    versions: z.array(manifestVersion).min(1),
+  })
+  .passthrough();
+
+export type ManifestVersion = z.infer<typeof manifestVersion>;
+export type Manifest = z.infer<typeof manifestSchema>;
 
 interface Download {
   url: string;
@@ -36,54 +45,74 @@ export interface VersionJson {
   minecraftArguments?: string;
 }
 
-const MANIFEST_TTL_MS = 10 * 60_000;
+const MANIFEST_TTL_MS = 180 * 24 * 60 * 60_000;
+// The filesystem clock can be slightly ahead of Date.now() immediately after a write.
+const MANIFEST_CLOCK_SKEW_MS = 1_000;
 
-export async function getManifest(paths: CalcitePaths, { refresh = false, pinnedId = '' } = {}): Promise<Manifest> {
+function checkedManifest(input: unknown): Manifest {
+  const result = manifestSchema.safeParse(input);
+  if (!result.success) throw new Error('Invalid Mojang version manifest');
+  const { latest, versions } = result.data;
+  if (!versions.some((v) => v.id === latest.release) || !versions.some((v) => v.id === latest.snapshot)) {
+    throw new Error('Invalid Mojang version manifest: missing latest versions');
+  }
+  return result.data;
+}
+
+interface ManifestOptions {
+  refresh?: boolean;
+  pinnedId?: string;
+  /** A connectivity check must report an unavailable host even if the cache works. */
+  allowFallback?: boolean;
+  onRefresh?: (status: 'updated' | 'cached') => void;
+}
+
+export async function getManifest(
+  paths: CalcitePaths,
+  { refresh = false, pinnedId, allowFallback = true, onRefresh }: ManifestOptions = {},
+): Promise<Manifest> {
   const file = join(paths.meta, 'version_manifest_v2.json');
-  let offlineFallback = false;
-  if (!refresh) {
-    try {
-      const info = await stat(file);
-      const manifest = JSON.parse(await readFile(file, 'utf8')) as Manifest;
-      if (Date.now() - info.mtimeMs < MANIFEST_TTL_MS) return manifest;
-      // Only an installed, exact version with matching metadata can skip offline retry delays.
-      const pinned = pinnedId && manifest.versions.find((v) => v.id === pinnedId);
-      if (pinned) {
-        const json = join(paths.minecraft, 'versions', pinned.id, `${pinned.id}.json`);
-        offlineFallback = (await hashFile(json, 'sha1')) === pinned.sha1;
-      }
-    } catch {
-      // fetch below
-    }
-  }
+  let cached: Manifest | undefined;
   try {
-    const manifest = await httpJson<Manifest>(MANIFEST_URL, { offlineFallback });
-    await mkdir(paths.meta, { recursive: true });
-    await writeFile(file, JSON.stringify(manifest));
-    return manifest;
-  } catch (err) {
-    // offline: fall back to a stale cache
-    try {
-      return JSON.parse(await readFile(file, 'utf8')) as Manifest;
-    } catch {
-      throw err;
-    }
+    const info = await stat(file);
+    cached = checkedManifest(JSON.parse(await readFile(file, 'utf8')));
+    const age = Date.now() - info.mtimeMs;
+    const fresh = age >= -MANIFEST_CLOCK_SKEW_MS && age < MANIFEST_TTL_MS;
+    // A newly requested exact id can be newer than the cache. Give it one lookup immediately.
+    if (!refresh && fresh && (!pinnedId || cached.versions.some((v) => v.id === pinnedId))) return cached;
+  } catch {
+    // The file is absent, unreadable or incompatible.
   }
+
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  let next: Manifest;
+  try {
+    const opts = cached || refresh ? { retries: 0, timeoutMs: 15_000, idleMs: 15_000 } : undefined;
+    next = checkedManifest(await httpJson<unknown>(MANIFEST_URL, opts));
+    if (pinnedId && cached?.versions.some((v) => v.id === pinnedId) && !next.versions.some((v) => v.id === pinnedId)) {
+      throw new Error(`Mojang manifest no longer contains the requested version "${pinnedId}"`);
+    }
+    await mkdir(paths.meta, { recursive: true });
+    await writeFile(tmp, JSON.stringify(next), { flag: 'wx', mode: 0o600 });
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    if (!cached || !allowFallback) throw err;
+    onRefresh?.('cached');
+    return cached;
+  }
+  onRefresh?.('updated');
+  return next;
 }
 
 /** Resolves "latest"/"release", "snapshot"/"latest-snapshot" or an exact id. */
 export async function resolveVersion(paths: CalcitePaths, spec: string): Promise<ManifestVersion> {
-  const manifest = await getManifest(paths, { pinnedId: spec });
-  let id = spec;
-  if (spec === 'latest' || spec === 'release' || spec === 'latest-release') id = manifest.latest.release;
-  if (spec === 'snapshot' || spec === 'latest-snapshot') id = manifest.latest.snapshot;
+  const release = spec === 'latest' || spec === 'release' || spec === 'latest-release';
+  const snapshot = spec === 'snapshot' || spec === 'latest-snapshot';
+  const manifest = await getManifest(paths, { pinnedId: release || snapshot ? undefined : spec });
+  const id = release ? manifest.latest.release : snapshot ? manifest.latest.snapshot : spec;
   const found = manifest.versions.find((v) => v.id === id);
-  if (!found) {
-    const refreshed = await getManifest(paths, { refresh: true });
-    const again = refreshed.versions.find((v) => v.id === id);
-    if (!again) throw new Error(`Unknown Minecraft version "${spec}"`);
-    return again;
-  }
+  if (!found) throw new Error(`Unknown Minecraft version "${spec}"`);
   return found;
 }
 

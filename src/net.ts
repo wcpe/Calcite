@@ -229,11 +229,16 @@ async function readAll(res: IncomingMessage): Promise<Buffer> {
   return body;
 }
 
-export async function httpText(url: string, opts?: { offlineFallback?: boolean }): Promise<string> {
-  return withRetries(url, async () => (await readAll(await get(url))).toString('utf8'), opts);
+interface TextRequestOptions extends RequestOptions {
+  retries?: number;
+  offlineFallback?: boolean;
 }
 
-export async function httpJson<T>(url: string, opts?: { offlineFallback?: boolean }): Promise<T> {
+export async function httpText(url: string, opts?: TextRequestOptions): Promise<string> {
+  return withRetries(url, async () => (await readAll(await get(url, opts))).toString('utf8'), opts);
+}
+
+export async function httpJson<T>(url: string, opts?: TextRequestOptions): Promise<T> {
   return JSON.parse(await httpText(url, opts)) as T;
 }
 

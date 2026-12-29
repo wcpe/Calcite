@@ -1,5 +1,5 @@
 import { Socket } from 'node:net';
-import { hmcJavaHome, hmcListEntry, hmcQuote, hmcVersionArgs, UTF8_CONSOLE_PROPS } from './hmc.js';
+import { hmcJavaHome, hmcListEntry, hmcMinecraftProperties, hmcQuote, hmcVersionArgs, UTF8_CONSOLE_PROPS } from './hmc.js';
 import { javaProxyProps } from './net.js';
 import { CalciteError, type ClientOptions, type GpuBackend, type RenderMode, type ServerAddress } from './types.js';
 
@@ -108,7 +108,7 @@ export interface HmcSettings {
 /** HeadlessMC system properties for one client. */
 export function hmcProperties(s: HmcSettings): Record<string, string> {
   return {
-    'hmc.files.mc': s.minecraftDir,
+    ...hmcMinecraftProperties(s.minecraftDir),
     'hmc.files.game': s.gameDir,
     'hmc.java.versions': hmcListEntry(hmcJavaHome(s.javaPath)),
     'hmc.java.download': 'false',
