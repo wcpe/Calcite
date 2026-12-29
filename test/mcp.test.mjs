@@ -108,7 +108,8 @@ test('visual review registers both templates, shares only approved media in meta
   }
   const dir = join(process.env.CALCITE_HOME, 'review-cards');
   await mkdir(dir);
-  const payload = JSON.stringify({ title: 'private review text', trials: [{ frames: [] }] });
+  const video = { title: 'private review text', video: 'data:video/mp4;base64,YWJj', trials: [{ label: '回放' }] };
+  const payload = JSON.stringify(video);
   const reviewId = createHash('sha256').update(payload).digest('hex');
   const file = join(dir, reviewId + '.json');
   assert.ok((await call(tool.name, { reviewId: '../file' })).error);
@@ -120,4 +121,20 @@ test('visual review registers both templates, shares only approved media in meta
   assert.deepEqual(r._meta.calciteReview, JSON.parse(payload));
   await writeFile(file, payload + ' ');
   assert.ok((await call(tool.name, { reviewId })).error);
+
+  const image = 'data:image/png;base64,YWJj';
+  const legacyCard = async (data) => {
+    const old = JSON.stringify(data);
+    const id = createHash('sha256').update(old).digest('hex');
+    await writeFile(join(dir, id + '.json'), old);
+    return mcp.callTool({ name: tool.name, arguments: { reviewId: id } });
+  };
+  for (const src of [null, undefined, image]) {
+    const rejected = await legacyCard({ video: src, trials: [{ frames: [{ file: image }] }] });
+    assert.equal(rejected.isError, true);
+    assert.match(rejected.content[0].text, /仅支持视频/);
+    assert.doesNotMatch(JSON.stringify(rejected), /data:image/);
+  }
+  const oldVideo = await legacyCard({ ...video, stills: [image], trials: [{ ...video.trials[0], frames: [] }] });
+  assert.deepEqual(oldVideo._meta.calciteReview, video);
 });

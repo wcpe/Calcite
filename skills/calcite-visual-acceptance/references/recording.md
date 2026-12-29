@@ -23,9 +23,13 @@
 
 新计划推荐使用 YAML 1.2（`.yaml` 或 `.yml`），也支持严格 JSON（`.json`）。通过文件扩展名选择解析器。`check` 和 `record` 使用相同的字段、默认值和校验规则。单个文件只放一个计划，顶层为对象。运行记录 `run.json` 和结果 `evidence.json` 使用 JSON。复核附注支持 YAML 和 JSON。
 
-在 YAML 中，给版本号、服务器地址和按键字符串加引号，特别是 `'+1'` 和 `'-1'` 这样的数字键。等待毫秒数写整数，开关用 `true` 和 `false`。缩进用空格，注释用 `#`。
+在 YAML 中，给版本号、服务器地址、角色名和按键字符串加引号，特别是 `'+1'` 和 `'-1'` 这样的数字键。等待毫秒数写整数，开关用 `true` 和 `false`。缩进用空格，注释用 `#`。
+
+`player` 填离线角色名，使用 3–16 个 Unicode 字母、数字或下划线，例如 `player: '验收员_01'`。长度按 Unicode 码点计算，空格和连字符不合法。`instance` 仍用英文字母、数字、下划线或连字符。联机前另行确认代理和目标服允许该角色名，预检通过只说明符合本机规则。
 
 ### 单人世界
+
+实测原版 1.20.1 的单人世界会在进入时拒绝中文角色名（`Invalid characters in username`），即使 Calcite 预检通过也建议只用英文字母、数字或下划线。
 
 在空目录中导出 [带注释的 YAML 示例](../assets/singleplayer.yaml)。预检只检查本地条件。确认实例名空闲、允许创建测试存档后再运行 `record`。示例只观察画面，不自动发送输入。首次启动可能需要下载游戏资源。
 
@@ -47,7 +51,7 @@ instance: visual-test
 server: '127.0.0.1:25565'
 target: private-test
 version: '1.20.1'
-player: DemoPlayer
+player: 'DemoPlayer'
 out: visual-run
 windowTitle: 'Minecraft 1.20.1' # 填入实际窗口标题
 mode: creative
@@ -69,7 +73,7 @@ trials:
 - 计划含鼠标操作时默认关闭录制系统指针，避免双光标。仍可显式设置 `cursor`。实测起点、终点、移动时长和按下事件按段内毫秒写入 `cues`。仅 GUI 点击记录焦点。游戏内锁定准星时显示鼠标按键提示，不用锁定坐标绘制悬浮光标。未通过计划发送的操作不会自动补录。
 - `fps` 录制默认 30，范围 5–60。`crf` 默认 18，范围 0–51，越低文件通常越大。`cursor` 控制光标。`maxFps` 控制游戏帧率上限，默认 60。`sampleMs` 默认 40，范围 15–1000。速度或着地读数缺失时停止。
 - 自行定义 `trials`，每段使用唯一的 `id` 和 `label`。可选 `checks` 是检查项名称数组，只描述预期，采集阶段不填结果。需要人工核实时设置 `pauseBefore` 为提示文字，输入 `ready` 后继续。复核报告时使用附注记录实际结论。
-- 可选 `serverLog` 读取本机子服新增的英文日志，按玩家 UUID 关联兼容的动作日志，只保留匹配的动作和状态字段。`readback: true` 还需操作者通过已授权控制台执行 `SERVER_READ` 只读查询，等待新日志。缺少日志时在复核附注里补录脱敏后的可信回执。
+- 可选 `serverLog` 读取本机子服新增的英文日志，按玩家 UUID 关联兼容的动作日志，只保留匹配的动作和状态字段。`readback: true` 还需操作者通过已授权控制台执行 [`SERVER_READ` 只读查询](session.md#监督运行)。查询使用本次角色的 UUID，返回日志按角色名匹配。缺少日志时在复核附注里补录脱敏后的可信回执。
 
 ```bash
 calcite visual check plan.yaml

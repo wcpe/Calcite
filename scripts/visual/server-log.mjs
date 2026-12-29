@@ -2,9 +2,11 @@
 import { stripVTControlCharacters } from 'node:util';
 import { open, stat } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
+import { isOfflineUsername } from '../../dist/types.js';
 
 export function serverLog({ path, player, uuid, sendCommand, timeoutMs = 1800 }) {
-  if (!/^[a-zA-Z0-9_]{1,16}$/.test(player) || !/^[a-f0-9-]{36}$/i.test(uuid)) throw Error('需要本次子服确认的测试角色名称和 UUID');
+  if (!isOfflineUsername(player) || typeof uuid !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(uuid))
+    throw Error('需要本次子服确认的测试角色名称和 UUID');
   let mark;
 
   async function linesFrom(start) {
@@ -28,7 +30,8 @@ export function serverLog({ path, player, uuid, sendCommand, timeoutMs = 1800 })
 
   async function query(field, re, evidence) {
     const cursor = await stat(path);
-    await sendCommand('minecraft:data get entity ' + player + ' ' + field);
+    // 用已核实的 UUID 定位玩家，回执仍按角色名匹配，避免把 Unicode 名称当作命令参数解析。
+    await sendCommand('minecraft:data get entity ' + uuid + ' ' + field);
     const deadline = Date.now() + timeoutMs;
     do {
       await wait(100);

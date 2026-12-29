@@ -2,12 +2,12 @@
 import { Command } from 'commander';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { copyFile, lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yazl from 'yazl';
-import { cardFallbacks, cardParts, compatibilityVideo, reportMedia, videoInfo } from './media.mjs';
+import { cardParts, compatibilityVideo, reportMedia, videoInfo } from './media.mjs';
 import { parsePlan } from './plan.mjs';
 
 const template = new URL('./review.html', import.meta.url);
@@ -156,9 +156,17 @@ function fillPage(page, view) {
   return html;
 }
 
-// 仅显式选择 --card 时写入独立的本地卡片区。只打包画面与复核文案，不传轨迹、日志或磁盘路径。
+// 以实际交付的媒体为准。即使输入是原片，选择仅截图也不能把视频或截图发布为卡片。
 async function card(page, view, out) {
+  const manifest = { defaultDisplay: 'report', original: view.videoInfo, inline: [], host: [] };
+  const path = join(out, 'cards.json');
+  if (!view.video) {
+    await writeFile(path, JSON.stringify(manifest, null, 2));
+    console.log('cards.json · 仅截图，未生成视频卡片。请查看 index.html 和截图文件。');
+    return;
+  }
   const { resolvePaths } = await import('../../dist/paths.js');
+  // 只打包视频与复核文案，不传截图、轨迹、日志或磁盘路径。
   const source = {
     title: view.title,
     summary: view.summary,
@@ -172,14 +180,10 @@ async function card(page, view, out) {
     const { label, startMs, endMs, verdict, note } = t;
     const checks = t.checks.map(({ label, note, verdict, atMs }) => ({ label, note, verdict, atMs }));
     const cues = t.cues?.map(({ atMs, x, y, text, button, zoom, moveMs }) => ({ atMs, x, y, text, button, zoom, moveMs }));
-    const frames = [];
-    if (!view.video) for (const f of t.frames) frames.push({ file: f.file, name: f.file, phase: f.phase, atMs: f.atMs });
-    source.trials.push({ label, startMs, endMs, verdict, note, checks, cues, frames });
+    source.trials.push({ label, startMs, endMs, verdict, note, checks, cues });
   }
-  const manifest = { defaultDisplay: 'inline', original: view.videoInfo, inline: [], host: [] };
   const dir = join(resolvePaths().home, 'review-cards');
   const limit = 1_000_000 - Buffer.byteLength(inlinePage(page, fillPage(page, {}))) - 1;
-  const fallbacks = await cardFallbacks(out, view);
   for (const kind of ['inline', 'host']) {
     const host = kind === 'host',
       list = manifest[kind];
@@ -187,25 +191,24 @@ async function card(page, view, out) {
       if (host) await mkdir(dir, { recursive: true, mode: 0o700 });
       const budget = host ? 12 * 1024 ** 2 : limit;
       for await (const { result, startMs, endMs } of cardParts(out, source, budget, view.media, view.videoInfo)) {
-        // 分段卡片绝不混入其他时间段的画面。仅在还有容量时追加兼容素材。
-        if (startMs === 0 && endMs === view.durationMs) {
-          for (const [key, value] of Object.entries(fallbacks)) {
-            if (!value) continue;
-            result[key] = value;
-            if (Buffer.byteLength(JSON.stringify(result).replaceAll('<', '\\u003c')) > budget) delete result[key];
-          }
-        }
         const file = (host ? 'card' : 'inline') + (list.length ? '-' + (list.length + 1) : '') + '.html';
         const html = fillPage(page, result);
-        const item = { file, startMs, endMs, preview: !!result.preview, video: result.videoInfo };
+        const item = {
+          file,
+          startMs,
+          endMs,
+          preview: !!result.preview,
+          video: result.videoInfo,
+          formats: result.webm ? ['mp4', 'webm'] : ['mp4'],
+        };
         if (host) {
           const payload = JSON.stringify(result);
           const id = createHash('sha256').update(payload).digest('hex');
-          const path = join(dir, id + '.json');
+          const cache = join(dir, id + '.json');
           try {
-            await writeFile(path, payload, { flag: 'wx', mode: 0o600 });
+            await writeFile(cache, payload, { flag: 'wx', mode: 0o600 });
           } catch (e) {
-            if (e.code !== 'EEXIST' || !(await lstat(path)).isFile() || (await digest(path)) !== id) throw e;
+            if (e.code !== 'EEXIST' || !(await lstat(cache)).isFile() || (await digest(cache)) !== id) throw e;
           }
           await writeFile(join(out, file), html);
           item.reviewId = id;
@@ -222,8 +225,8 @@ async function card(page, view, out) {
       console.warn((host ? '可选的 MCP 卡片不可用。' : '内联预览不完整，请使用完整报告。') + err.message);
     }
   }
-  if (!manifest.inline.length) manifest.defaultDisplay = 'report';
-  await writeFile(join(out, 'cards.json'), JSON.stringify(manifest, null, 2));
+  if (manifest.inline.length) manifest.defaultDisplay = 'inline';
+  await writeFile(path, JSON.stringify(manifest, null, 2));
   console.log(
     manifest.inline.length
       ? 'cards.json · 默认内联展示 ' + manifest.inline.length + ' 段，按 inline[].file 顺序嵌入对话'
@@ -247,6 +250,31 @@ function inlinePage(page, html) {
     .replace('<script type="text/javascript">', '<script type="text/javascript">(()=>{')
     .replace(/<\/script>\s*$/, '})();</script>');
   return '<div id="calcite-inline-review" data-host="inline"><style>' + css + '</style>' + body + '</div>';
+}
+
+// 从请求位置之前的关键帧解码到片尾，避免用平均帧率推算变帧率视频的末帧时间。
+function lastFrameTime(video, atMs) {
+  const output = execFileSync('ffprobe', [
+    '-v',
+    'error',
+    '-protocol_whitelist',
+    'file',
+    '-f',
+    'mov',
+    '-select_streams',
+    'v:0',
+    '-read_intervals',
+    atMs / 1000 + '%',
+    '-show_entries',
+    'frame=best_effort_timestamp_time:format=start_time',
+    '-of',
+    'json',
+    video,
+  ]);
+  const { frames, format } = JSON.parse(output);
+  const last = Number(frames?.at(-1)?.best_effort_timestamp_time) - Number(format?.start_time ?? 0);
+  valid(Number.isFinite(last) && last >= 0 && last * 1000 < atMs, '无法确认视频末帧时间');
+  return Math.floor(last * 1000);
 }
 
 async function render(input, opts) {
@@ -305,6 +333,7 @@ async function render(input, opts) {
       files.push('review.mp4');
     }
   }
+  let lastFrameMs;
   for (const t of run.trials) {
     t.frames = [];
     if (mode === 'video') continue;
@@ -330,8 +359,18 @@ async function render(input, opts) {
       valid(['.png', '.jpg', '.jpeg', '.webp'].includes(ext), '仅接受 PNG、JPEG 或 WebP');
       const file = t.id + '-' + phase + ext;
       const dest = join(out, file);
-      if (video) encode('-ss', String(atMs / 1000), '-i', video, '-map', '0:v:0', '-frames:v', '1', file);
-      else {
+      let capturedMs = atMs;
+      if (video) {
+        const extract = (ms) => encode('-ss', String(ms / 1000), '-i', video, '-map', '0:v:0', '-frames:v', '1', file);
+        extract(atMs);
+        // 请求时刻晚于最后一帧时，FFmpeg 会成功退出但不生成图片。
+        if (!existsSync(dest)) {
+          lastFrameMs ??= lastFrameTime(video, atMs);
+          capturedMs = lastFrameMs;
+          extract(capturedMs);
+          if (phase === 'during') t.shotAtMs = capturedMs;
+        }
+      } else {
         const src = await source(root, name);
         const data = await readFile(src);
         valid(
@@ -346,7 +385,13 @@ async function render(input, opts) {
       }
       valid((await stat(dest)).size > 0, '截图失败');
       files.push(file);
-      t.frames.push({ file, phase, atMs: recorded || video ? atMs : undefined, sha256: await digest(dest) });
+      t.frames.push({
+        file,
+        phase,
+        atMs: recorded || video ? capturedMs : undefined,
+        requestedMs: capturedMs !== atMs ? atMs : undefined,
+        sha256: await digest(dest),
+      });
       run.durationMs = Math.max(run.durationMs, atMs);
     }
   }
@@ -356,7 +401,7 @@ async function render(input, opts) {
   // 只内嵌交互页面需要的字段，轨迹和原始回执留在 JSON 供详细复核。
   const view = {
     title: run.title,
-    compact: run.compact === true,
+    compact: !!run.reviewSHA256 && run.compact === true,
     summary: run.summary ?? run.subtitle,
     videoInfo: run.reviewSHA256 ? original : undefined,
     video: run.reviewSHA256 ? 'review.mp4' : null,
@@ -444,7 +489,7 @@ cli
   .requiredOption('--out <directory>', 'new output directory')
   .option('--notes <file>', 'annotations by ID (YAML or JSON)')
   .option('--evidence <mode>', 'screenshots, video or both')
-  .option('--card', 'prepare inline HTML for chat, standalone cards and optional MCP IDs')
+  .option('--card', 'prepare video cards for chat and MCP (screenshots produce a report only)')
   .option('--pack', 'include a ZIP with the report and selected evidence')
   .action(render);
 cli

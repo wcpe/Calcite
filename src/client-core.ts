@@ -31,6 +31,7 @@ import { MOD_ERROR_LINE, gameStage } from './stage.js';
 import {
   CalciteError,
   defaultUsername,
+  isOfflineUsername,
   parseServer,
   parseWorld,
   type Account,
@@ -51,7 +52,6 @@ import {
 } from './types.js';
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
-const OFFLINE_USERNAME_RE = /^(?:[\p{L}\p{N}_]){3,16}$/u;
 const MAX_LOG = 5000;
 const MAX_CHAT = 1000;
 const MAX_EVENTS = 1000;
@@ -114,7 +114,7 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
     this.render = options.render ?? (process.platform === 'darwin' && !this.background ? 'always' : 'on-demand');
     this.gpu = parseGpuMode(options.gpu);
     this.account = options.account ?? { type: 'offline', username: defaultUsername(options.name) };
-    if (this.account.type === 'offline' && !OFFLINE_USERNAME_RE.test(this.account.username)) {
+    if (this.account.type === 'offline' && !isOfflineUsername(this.account.username)) {
       throw new CalciteError(
         'bad_username',
         `Offline username must be 3-16 Unicode letters, digits or underscores: "${this.account.username}"`,

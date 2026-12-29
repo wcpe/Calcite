@@ -80,10 +80,11 @@ test('plan loading rejects ambiguous input and reports locations without echoing
   }
 });
 
-test('check and record apply the same trial validation before any client starts', async (t) => {
+test('check and record accept Unicode players and apply the same trial validation before any client starts', async (t) => {
   const root = await tempDir(t, 'visual formats ');
   const sample = await readSkill('calcite-visual-acceptance/assets/singleplayer.json');
   const plan = JSON.parse(sample.content);
+  plan.player = '验收员_01';
   plan.trials = [{ id: 'invalid', label: 'Too long', steps: [16000] }];
   for (const ext of ['yaml', 'yml', 'json']) {
     const file = join(root, 'test plan.' + ext);
@@ -91,10 +92,32 @@ test('check and record apply the same trial validation before any client starts'
     for (const command of ['check', 'record']) {
       const result = visual(command, file);
       assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /符合 Calcite 规则.*游戏版本或服务器.*原版 1\.20\.1 单人世界/);
+      assert.doesNotMatch(result.stderr, /验收员_01/);
       assert.match(result.stderr, /等待时间应为/);
     }
   }
   assert.equal((await readdir(root)).length, 3);
+});
+
+test('Unicode compatibility warnings leave successful check output as JSON', async (t) => {
+  if (['xdotool', 'Xvfb'].some((tool) => spawnSync('which', [tool]).status !== 0)) return t.skip('X11 tools unavailable');
+  const root = await tempDir(t, 'visual-check-');
+  const file = join(root, 'plan.json');
+  const sample = await readSkill('calcite-visual-acceptance/assets/singleplayer.json');
+  const plan = { ...JSON.parse(sample.content), evidence: 'screenshots', out: join(root, 'run') };
+  const check = async (options) => {
+    await writeFile(file, JSON.stringify({ ...plan, ...options }));
+    const result = visual('check', file);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { local: !options.server, trials: 1, evidence: 'screenshots', modCount: 0 });
+    return result.stderr;
+  };
+  assert.match(await check({ player: '测试玩家' }), /原版 1\.20\.1 单人世界.*英文字母、数字或下划线/);
+  const remote = await check({ player: '测试玩家', world: undefined, server: 'localhost', windowTitle: 'Window' });
+  assert.match(remote, /符合 Calcite 规则.*游戏版本或服务器/);
+  assert.doesNotMatch(remote, /单人世界/);
+  assert.doesNotMatch(await check({ player: 'Tester_01' }), /符合 Calcite 规则/);
 });
 
 test('preflight rejects conflicting plans and unbalanced inputs before opening a client', async (t) => {
@@ -119,6 +142,8 @@ test('preflight rejects conflicting plans and unbalanced inputs before opening a
     out: join(root, 'captured'),
   };
   for (const [extra, pattern] of [
+    [{ trials: [trial], player: 'AB' }, /离线角色名/],
+    [{ trials: [trial], player: '测'.repeat(17) }, /离线角色名/],
     [{ trials: [] }, /至少需要/],
     [{ trials: [trial, trial] }, /重复/],
     [{ trials: [trial], windowSize: [853, 480] }, /windowSize/],
@@ -156,6 +181,35 @@ test('capture accepts arbitrary checks without pre-filling results or requiring 
   validateTrial(t, new Set());
   assert.throws(() => validateTrial({ ...t, checks: [{ label: '内容完整', verdict: '通过' }] }, new Set()), /检查项/);
   assert.throws(() => validateTrial({ ...t, pauseBefore: true }, new Set()), /pauseBefore/);
+});
+
+test('Unicode readback targets the verified UUID and matches the exact player in server replies', async (t) => {
+  const path = join(await tempDir(t, 'visual-player-'), 'server.log');
+  const uuid = '12345678-1111-2222-3333-0123456789ab';
+  const player = '验收员_01';
+  for (const name of ['ab', '测试 玩家', '测试-玩家', '玩家\n甲', '测'.repeat(17), ['Tester']])
+    assert.throws(() => serverLog({ path, uuid, player: name }), /角色名称/);
+  assert.throws(() => serverLog({ path, player, uuid: '-'.repeat(36) }), /UUID/);
+  for (const name of ['三位名', '𠀀'.repeat(16)]) assert.doesNotThrow(() => serverLog({ path, uuid, player: name }));
+  await writeFile(path, '');
+  const commands = [];
+  const log = serverLog({
+    path,
+    uuid,
+    player,
+    async sendCommand(command) {
+      commands.push(command);
+      const result = command.endsWith(' Pos') ? '[1.5d, 64.0d, -2.0d]' : '1b';
+      const line = '[Server thread/INFO]: ' + player + ' has the following entity data: ' + result + '\n';
+      await appendFile(path, line.replace(player, '另一' + player) + line);
+    },
+  });
+  const row = { id: 'test' };
+  await log.beforeTrial(row);
+  const result = await log.observe(row);
+  assert.deepEqual(commands, ['minecraft:data get entity ' + uuid + ' abilities.flying', 'minecraft:data get entity ' + uuid + ' Pos']);
+  assert.equal(result.flying, true);
+  assert.deepEqual(result.pos, [1.5, 64, -2]);
 });
 
 test('server readback filters previous events and other players, and keeps ambiguous evidence', async (t) => {
@@ -382,51 +436,72 @@ test('rejects ambiguous verdicts, invalid timing, missing media and path travers
   }
 });
 
-test('opt-in review card embeds local media and cues without input history or server metadata', async (t) => {
-  const dir = await tempDir(t, 'visual-card-');
+test('screenshots with --card publish only a full report, even with compact enabled', async (t) => {
+  const dir = await tempDir(t, 'visual-images-only-');
   const out = join(dir, 'out');
   const path = join(dir, 'manifest.json');
-  const file = 'private.png';
-  await writeFile(join(dir, file), Buffer.from('89504e470d0a1a0a', 'hex'));
-  const cues = [
-    { atMs: 0, x: 0.2, y: 0.6, button: 1 },
-    { atMs: 10, text: '</script><script>alert(1)</script>' },
-  ];
-  await writeFile(
-    path,
-    JSON.stringify({
-      title: '示例',
-      trials: [{ label: '初始', screenshots: [file], inputs: ['private key'], server: { response: 'private receipt' }, cues }],
-    }),
-  );
+  await writeFile(join(dir, 'private.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+  await writeFile(path, JSON.stringify({ title: '示例', compact: true, trials: [{ label: '初始', screenshots: ['private.png'] }] }));
   const result = spawnSync(process.execPath, [cli, 'visual', 'render', path, '--card', '--out', out], {
     encoding: 'utf8',
     env: { ...process.env, CALCITE_HOME: dir },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /默认内联展示 1 段/);
-  const id = result.stdout.match(/reviewId ([0-9a-f]{64})/)[1];
-  const data = JSON.parse(await readFile(join(dir, 'review-cards', id + '.json'), 'utf8'));
-  assert.deepEqual(data.trials[0].cues, cues);
-  assert.match(data.trials[0].frames[0].file, /^data:image\/png;base64,/);
-  assert.doesNotMatch(JSON.stringify(data), /private/);
-  for (const name of ['card.html', 'inline.html']) {
-    const html = await readFile(join(out, name), 'utf8');
-    assert.doesNotMatch(html, /<script>alert/);
-    assert.deepEqual(JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]), data);
-    if (name === 'inline.html') assert.doesNotMatch(html, /<(?:html|head|body)(?:>| )/i);
-  }
-  const isolated = join(dir, 'isolated');
-  await writeFile(join(out, 'review-cards'), 'blocked');
-  const rerender = spawnSync(process.execPath, [cli, 'visual', 'render', path, '--card', '--out', isolated], {
-    encoding: 'utf8',
-    env: { ...process.env, CALCITE_HOME: out },
+  assert.match(result.stdout, /未生成视频卡片/);
+  assert.doesNotMatch(result.stdout, /reviewId/);
+  assert.deepEqual((await readdir(out)).sort(), ['cards.json', 'evidence.json', 'index.html', 'step-1-1.png']);
+  assert.ok(!(await readdir(dir)).includes('review-cards'));
+  assert.deepEqual(JSON.parse(await readFile(join(out, 'cards.json'), 'utf8')), { defaultDisplay: 'report', inline: [], host: [] });
+  const html = await readFile(join(out, 'index.html'), 'utf8');
+  const report = JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]);
+  assert.equal(report.compact, false);
+  assert.equal(report.video, null);
+  assert.equal(report.trials[0].frames.length, 1);
+});
+
+test('an MP4 rendered as screenshots cannot leak into a card, and video-only works without an MCP cache', async (t) => {
+  if (spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0)
+    return t.skip('FFmpeg tools unavailable');
+  const dir = await tempDir(t, 'visual-override-');
+  const file = join(dir, 'manifest.json');
+  const video = 'private.mp4';
+  const generated = spawnSync(
+    'ffmpeg',
+    ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=30', '-t', '1', '-c:v', 'libx264', '-threads', '2', join(dir, video)],
+    { encoding: 'utf8' },
+  );
+  assert.equal(generated.status, 0, generated.stderr);
+  await writeFile(file, JSON.stringify({ title: '示例', video, compact: true, trials: [{ label: '初始' }] }));
+  const render = (mode) =>
+    spawnSync(process.execPath, [cli, 'visual', 'render', file, '--card', '--evidence', mode, '--out', join(dir, mode)], {
+      encoding: 'utf8',
+      env: { ...process.env, CALCITE_HOME: dir },
+    });
+  const images = render('screenshots');
+  assert.equal(images.status, 0, images.stderr);
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'screenshots', 'cards.json'), 'utf8')), {
+    defaultDisplay: 'report',
+    inline: [],
+    host: [],
   });
-  assert.equal(rerender.status, 0, rerender.stderr);
-  const manifest = JSON.parse(await readFile(join(isolated, 'cards.json'), 'utf8'));
+  assert.ok(!(await readdir(dir)).includes('review-cards'));
+  assert.deepEqual((await readdir(join(dir, 'screenshots'))).sort(), [
+    'cards.json',
+    'evidence.json',
+    'index.html',
+    'step-1-after.png',
+    'step-1-before.png',
+    'step-1-during.png',
+  ]);
+  await writeFile(join(dir, 'review-cards'), 'blocked');
+  const result = render('video');
+  assert.equal(result.status, 0, result.stderr);
+  const manifest = JSON.parse(await readFile(join(dir, 'video', 'cards.json'), 'utf8'));
   assert.equal(manifest.defaultDisplay, 'inline');
   assert.deepEqual(manifest.host, []);
-  assert.equal(await readFile(join(isolated, manifest.inline[0].file), 'utf8'), await readFile(join(out, 'inline.html'), 'utf8'));
+  const inline = await readFile(join(dir, 'video', manifest.inline[0].file), 'utf8');
+  assert.match(inline, /data:video\/mp4;base64,/);
+  assert.doesNotMatch(inline, /<(?:html|head|body)(?:>| )/i);
 });
 
 test('a detached video report plays original media while the inline preview preserves timing and verdicts', async (t) => {
@@ -463,28 +538,36 @@ test('a detached video report plays original media while the inline preview pres
     { atMs: 0, x: 0.3, y: 0.9 },
     { atMs: 200, x: 0.2, y: 0.4, moveMs: 200, zoom: 1.85 },
     { atMs: 400, x: 0.2, y: 0.4, button: 1 },
+    { atMs: 500, text: '</script><script>alert(1)</script>' },
   ];
-  const trials = [{ label: '片段', checks, cues, inputs: ['private input'] }];
+  const trials = [{ label: '片段', checks, cues, inputs: ['private input'], server: { response: 'private receipt' } }];
   await writeFile(file, JSON.stringify({ title: '回放', video, trials }));
   const rendered = spawnSync(process.execPath, [cli, 'visual', 'render', file, '--out', out, '--evidence', 'both', '--card'], {
     encoding: 'utf8',
     env: { ...process.env, CALCITE_HOME: dir },
-    timeout: 30000,
+    timeout: 60000,
   });
   assert.equal(rendered.status, 0, rendered.stderr);
   const report = async (name) => {
     const html = await readFile(join(out, name), 'utf8');
-    if (name === 'inline.html') assert.ok(Buffer.byteLength(html) < 1_000_000);
+    assert.doesNotMatch(html, /<script>alert/);
+    if (name.startsWith('inline')) assert.ok(Buffer.byteLength(html) < 1_000_000);
     return JSON.parse(/id="report">([\s\S]*?)<\/script>/.exec(html)[1]);
   };
   const full = await report('index.html');
   const card = await report('card.html');
-  const inline = await report('inline.html');
+  const manifest = JSON.parse(await readFile(join(out, 'cards.json'), 'utf8'));
+  const parts = await Promise.all(manifest.inline.map((item) => report(item.file)));
+  const [inline] = parts;
   assert.equal(full.media[full.video], 'data:video/mp4;base64,' + (await readFile(join(out, 'review.mp4'), 'base64')));
   assert.equal(full.trials[0].frames.length, 3);
   for (const { file } of full.trials[0].frames) assert.match(full.media[file], /^data:image\/png;base64,/);
   assert.equal(card.video, full.media[full.video]);
-  assert.match(card.stills[0], /^data:image\/jpeg;base64,/);
+  for (const data of [card, ...parts]) {
+    assert.equal(data.stills, undefined);
+    assert.equal(data.trials[0].frames, undefined);
+    assert.doesNotMatch(JSON.stringify(data), /private input|private receipt|data:image/);
+  }
   if (spawnSync('ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout.includes('libvpx-vp9')) {
     assert.equal(full.webm, 'review.webm');
     assert.equal(card.webm, 'data:video/webm;base64,' + (await readFile(join(out, full.webm), 'base64')));
@@ -492,28 +575,39 @@ test('a detached video report plays original media while the inline preview pres
   }
   assert.equal(inline.preview, true);
   assert.match(inline.video, /^data:video\/mp4;base64,/);
-  assert.equal(inline.durationMs, 4000);
-  assert.deepEqual(inline.trials, card.trials);
-  assert.deepEqual(inline.trials[0].checks, checks);
-  assert.deepEqual(inline.trials[0].cues, cues);
-  assert.doesNotMatch(JSON.stringify(inline), /private input/);
+  assert.equal(
+    parts.reduce((sum, part) => sum + part.durationMs, 0),
+    4000,
+  );
+  assert.deepEqual(card.trials[0].checks, checks);
+  assert.deepEqual(card.trials[0].cues, cues);
+  for (const key of ['checks', 'cues']) {
+    const events = parts.flatMap((part, i) =>
+      part.trials[0][key].map((event) => ({ ...event, atMs: event.atMs + manifest.inline[i].startMs })),
+    );
+    assert.deepEqual(events, card.trials[0][key]);
+  }
   const preview = join(dir, 'preview.mp4');
   await writeFile(preview, Buffer.from(inline.video.split(',')[1], 'base64'));
   const duration = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=duration', '-of', 'csv=p=0', preview], {
     encoding: 'utf8',
   });
-  assert.equal(Number(duration.stdout), 4);
+  assert.equal(Number(duration.stdout) * 1000, inline.durationMs);
   const info = videoInfo(preview);
   assert.equal(info.fps, 20);
   assert.equal(info.width, 640);
   assert.deepEqual(inline.videoInfo, info);
-  const manifest = JSON.parse(await readFile(join(out, 'cards.json'), 'utf8'));
   assert.equal(manifest.defaultDisplay, 'inline');
   assert.equal(manifest.host[0].preview, false);
+  for (const [entry, data] of [[manifest.host[0], card], ...manifest.inline.map((item, i) => [item, parts[i]])]) {
+    assert.deepEqual(entry.formats, data.webm ? ['mp4', 'webm'] : ['mp4']);
+  }
   assert.equal(manifest.inline[0].preview, true);
   assert.equal(manifest.inline[0].video.fps, 20);
   assert.equal(manifest.inline[0].file, 'inline.html');
   assert.match(manifest.host[0].reviewId, /^[0-9a-f]{64}$/);
+  const cached = await readFile(join(dir, 'review-cards', manifest.host[0].reviewId + '.json'), 'utf8');
+  assert.deepEqual(JSON.parse(cached), card);
   const start = join(dir, 'capture.start');
   const oldTrials = join(dir, 'legacy.json');
   await writeFile(start, '1000');
@@ -564,6 +658,35 @@ test('a split inside a long step keeps each check and click exactly once', () =>
   assert.equal(checks[1].atMs, 2000);
 });
 
+test('a mouse glide across a card boundary retains the original path and a single click', async () => {
+  const html = await readFile(new URL('../scripts/visual/review.html', import.meta.url), 'utf8');
+  const source = html.slice(html.indexOf('const clamp ='), html.indexOf('function buildMotion()'));
+  const { motionPlan, pointerAt } = runInNewContext(source + '\n({motionPlan,pointerAt})');
+  const cues = [
+    { atMs: 1500, x: 0, y: 1 },
+    { atMs: 2000, text: '移动中' },
+    { atMs: 2500, x: 1, y: 0, moveMs: 1000, button: 1, zoom: 1.8 },
+  ];
+  const run = { trials: [{ startMs: 0, endMs: 4000, checks: [], cues }] };
+  const full = motionPlan(run.trials, 'auto');
+  const parts = [];
+  for (const [from, to] of [
+    [0, 1800],
+    [1800, 2200],
+    [2200, 4000],
+  ]) {
+    const { trials } = sliceTimeline(run, from, to);
+    parts.push(...trials[0].cues);
+    const part = motionPlan(trials, 'auto');
+    for (const ms of [from, from + 100, to - 100, to - 1]) {
+      const actual = pointerAt(part.points, ms - from, 0.6);
+      const expected = pointerAt(full.points, ms, 0.6);
+      assert.ok(Math.hypot(actual.x - expected.x, actual.y - expected.y) < 1e-8);
+    }
+  }
+  for (const key of ['button', 'zoom', 'text']) assert.equal(parts.filter((c) => c[key]).length, 1);
+});
+
 test('limited cards split at step boundaries without reducing the original frame rate', async (t) => {
   if (spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0)
     return t.skip('FFmpeg tools unavailable');
@@ -603,15 +726,112 @@ test('limited cards split at step boundaries without reducing the original frame
     })),
   };
   const parts = [];
-  for await (const part of cardParts(dir, source, 510000, undefined, videoInfo(file))) {
+  const vp9 = spawnSync('ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout.includes('libvpx-vp9');
+  const original = videoInfo(file);
+  for await (const part of cardParts(dir, source, 510000, undefined, original)) {
     assert.ok(Buffer.byteLength(JSON.stringify(part.result)) < 510000);
     assert.equal(part.result.videoInfo.fps, 30);
     assert.equal(part.result.videoInfo.width, 640);
+    if (vp9) {
+      assert.match(part.result.webm, /^data:video\/webm;base64,/);
+      const webm = join(dir, 'part-' + parts.length + '.webm');
+      await writeFile(webm, Buffer.from(part.result.webm.split(',')[1], 'base64'));
+      const probe = spawnSync(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-select_streams',
+          'v:0',
+          '-count_packets',
+          '-show_entries',
+          'stream=codec_name,width,height,nb_read_packets:format=duration',
+          '-of',
+          'json',
+          webm,
+        ],
+        { encoding: 'utf8' },
+      );
+      assert.equal(probe.status, 0, probe.stderr);
+      const {
+        streams: [stream],
+        format,
+      } = JSON.parse(probe.stdout);
+      assert.equal(stream.codec_name, 'vp9');
+      assert.equal(stream.width, part.result.videoInfo.width);
+      assert.equal(stream.height, part.result.videoInfo.height);
+      assert.equal(Number(stream.nb_read_packets), Math.round((30 * part.result.videoInfo.durationMs) / 1000));
+      assert.ok(Math.abs(Number(format.duration) * 1000 - part.result.videoInfo.durationMs) <= 2);
+    }
     parts.push(part);
   }
   assert.ok(parts.length > 1);
+  if (vp9) assert.equal(new Set(parts.map((p) => p.result.webm)).size, parts.length);
+  assert.ok(!(await readdir(dir)).some((name) => name.startsWith('.preview-')));
+  const mp4Only = await cardParts(dir, source, 12000000, undefined, original, 0, source.durationMs, false).next();
+  assert.equal(mp4Only.value.result.webm, undefined);
+  assert.equal(mp4Only.value.result.videoInfo, original);
   assert.deepEqual(
     parts.flatMap((p) => p.result.trials.flatMap((t) => t.checks.map((c) => p.startMs + t.startMs + c.atMs))),
     [1400, 4400, 7400, 10400],
   );
+});
+
+test('10 FPS video cards use the last real frame for screenshot requests beyond its timestamp', async (t) => {
+  if (spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0)
+    return t.skip('FFmpeg tools unavailable');
+  const dir = await tempDir(t, 'visual-tail-');
+  const file = join(dir, 'review.json');
+  const out = join(dir, 'out');
+  const video = 'source.mp4';
+  const generated = spawnSync(
+    'ffmpeg',
+    ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10', '-t', '1', '-c:v', 'libx264', '-threads', '2', join(dir, video)],
+    { encoding: 'utf8' },
+  );
+  assert.equal(generated.status, 0, generated.stderr);
+  await writeFile(file, JSON.stringify({ title: '低帧率', video, trials: [{ label: '片尾', shotMs: 999 }] }));
+  const result = spawnSync(process.execPath, [cli, 'visual', 'render', file, '--out', out, '--evidence', 'both', '--card'], {
+    encoding: 'utf8',
+    env: { ...process.env, CALCITE_HOME: dir },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const { trials } = JSON.parse(await readFile(join(out, 'evidence.json'), 'utf8'));
+  const [before, during, after] = trials[0].frames;
+  assert.equal(trials[0].shotAtMs, 900);
+  assert.equal(before.atMs, 0);
+  assert.equal(before.requestedMs, undefined);
+  assert.deepEqual([during.requestedMs, after.requestedMs], [999, 940]);
+  assert.deepEqual([during.atMs, after.atMs], [900, 900]);
+  assert.equal(during.sha256, after.sha256);
+  assert.notEqual(before.sha256, after.sha256);
+  const expected = join(dir, 'last.png');
+  const last = spawnSync('ffmpeg', ['-v', 'error', '-i', join(dir, video), '-vf', 'select=eq(n\\,9)', '-frames:v', '1', expected]);
+  assert.equal(last.status, 0);
+  assert.deepEqual(await readFile(join(out, after.file)), await readFile(expected));
+  const manifest = JSON.parse(await readFile(join(out, 'cards.json'), 'utf8'));
+  assert.equal(manifest.inline[0].video.fps, 10);
+});
+
+test('split video cards count each explicit check or implicit step verdict once and keep empty parts neutral', async () => {
+  const html = await readFile(new URL('../scripts/visual/review.html', import.meta.url), 'utf8');
+  const source = html.slice(html.indexOf('function checks('), html.indexOf('const report = JSON.parse('));
+  const { checks, state } = runInNewContext(source + '\n({ checks, state })');
+  const results = (trials) => trials.flatMap(checks).map((c) => [c.label, c.verdict]);
+  const early = { label: '开头', atMs: 0, verdict: '通过' };
+  const late = { label: '片尾', atMs: 2900, verdict: '失败' };
+  for (const [trial, expected] of [
+    [{ checks: [early, late] }, ['通过', '', '失败']],
+    [{ checks: [early] }, ['通过', '', '']],
+    [{ checks: [late] }, ['', '', '失败']],
+    [{ checks: [{ label: '未定位' }] }, ['', '', '待核对']],
+    [{ checks: [], verdict: '通过', note: '已核对' }, ['', '', '通过']],
+    [{ checks: [] }, ['', '', '待核对']],
+  ]) {
+    const row = { startMs: 0, endMs: 3000, ...trial };
+    const parts = [0, 1000, 2000].map((start) => sliceTimeline({ trials: [row] }, start, start + 1000).trials[0]);
+    assert.deepEqual(parts.map(state), expected);
+    assert.equal(checks(row).length, trial.checks.length || 1);
+    assert.deepEqual(results(parts), results([row]));
+  }
 });

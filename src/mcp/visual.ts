@@ -5,8 +5,19 @@ import { z } from 'zod';
 import type { ToolContext } from './shared.js';
 
 const mimeType = 'text/html;profile=mcp-app';
-const card = 'ui://calcite/review-card-v1.html';
-const modal = 'ui://calcite/review-modal-v1.html';
+const card = 'ui://calcite/review-card-v2.html';
+const modal = 'ui://calcite/review-modal-v2.html';
+
+const videoCard = z
+  .object({
+    video: z.string().regex(/^data:video\/mp4;base64,./),
+    webm: z
+      .string()
+      .regex(/^data:video\/webm;base64,./)
+      .optional(),
+    trials: z.array(z.object({}).passthrough()).min(1),
+  })
+  .passthrough();
 
 // 模板只包含播放器。媒体只由用户选择的卡片提供，不能通过工具读取任意路径。
 export function registerVisualTools({ server, paths }: ToolContext) {
@@ -27,9 +38,9 @@ export function registerVisualTools({ server, paths }: ToolContext) {
   server.registerTool(
     'show_visual_review',
     {
-      title: '在 MCP 宿主中展示验收卡片',
+      title: '在 MCP 宿主中展示视频验收卡片',
       description:
-        'Only for explicit requests for an MCP widget or host modal. By default embed cards.json inline[].file in chat without calling this tool. For a requested widget, pass one approved host[].reviewId from visual render --card.',
+        'Only for explicit requests for an MCP video widget or host modal. Otherwise embed video cards from cards.json inline[].file when defaultDisplay is inline. Pass one approved host[].reviewId from visual render --card. Screenshot reports have no cards.',
       inputSchema: { reviewId: z.string().regex(/^[a-f0-9]{64}$/) },
       annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
       _meta: { ui: { resourceUri: card, visibility: ['model', 'app'] }, 'openai/outputTemplate': card, 'openai/widgetAccessible': true },
@@ -42,9 +53,18 @@ export function registerVisualTools({ server, paths }: ToolContext) {
         if (!info.isFile() || info.size > 12 * 1024 * 1024 || (await realpath(file)) !== file) throw Error();
         const payload = await readFile(file);
         if (createHash('sha256').update(payload).digest('hex') !== reviewId) throw Error();
-        const review: unknown = JSON.parse(payload.toString('utf8'));
+        const parsed = videoCard.safeParse(JSON.parse(payload.toString('utf8')));
+        if (!parsed.success)
+          return { isError: true, content: [{ type: 'text' as const, text: '仅支持视频验收卡片。纯截图请打开完整报告 index.html。' }] };
+        // 旧视频缓存可能附有步骤缩略图，保留原来的 ID，读取时仅交付视频。
+        const review = parsed.data;
+        delete review.stills;
+        delete review.media;
+        for (const trial of review.trials) delete trial.frames;
         return {
-          content: [{ type: 'text' as const, text: '已读取验收卡片。若客户端不显示交互内容，可打开同一报告目录的 card.html。' }],
+          content: [
+            { type: 'text' as const, text: '已读取视频卡片。若客户端无法显示，请按 cards.json 中对应的 host[].file 打开独立卡片。' },
+          ],
           structuredContent: { reviewId },
           _meta: { calciteReview: review },
         };

@@ -1614,19 +1614,16 @@
         const value =
           metadata?.calciteReview ?? metadata?.mcp_tool_result?._meta?.calciteReview ?? metadata?.call_tool_result?._meta?.calciteReview;
         if (!value) return;
-        const isImage = (f) => typeof f.file === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(f.file);
         if (
           !Array.isArray(value.trials) ||
           !value.trials.length ||
-          !value.trials.every((t) => Array.isArray(t.frames) && t.frames.every(isImage)) ||
-          (value.video && !/^data:video\/mp4;base64,/.test(value.video)) ||
-          (value.webm && !/^data:video\/webm;base64,/.test(value.webm)) ||
-          (value.stills &&
-            (!Array.isArray(value.stills) ||
-              value.stills.length !== value.trials.length ||
-              !value.stills.every((file) => isImage({ file }))))
+          typeof value.video !== 'string' ||
+          !/^data:video\/mp4;base64,./.test(value.video) ||
+          (value.webm !== undefined && (typeof value.webm !== 'string' || !/^data:video\/webm;base64,./.test(value.webm))) ||
+          value.media ||
+          value.trials.some((t) => !t || t.frames?.length)
         )
-          return status('无效的卡片素材');
+          return status('需要有效的视频卡片。纯截图请打开完整报告 index.html。');
         reviewId = result?.structuredContent?.reviewId ?? bridge?.toolOutput?.reviewId;
         data = { ...value, evidence: false, compact: host === 'card' };
         status();
@@ -1685,11 +1682,11 @@
               );
             })
             .catch(() => {
-              if (!data) status('宿主未提供卡片数据，请打开报告目录的 card.html。');
+              if (!data) status('宿主未提供视频卡片，请按 cards.json 中对应的 host[].file 打开独立卡片。');
             });
         }
         setTimeout(() => {
-          if (!data) status('未收到验收记录，请返回原卡片或打开 card.html。');
+          if (!data) status('未收到验收记录，请返回原卡片或打开完整报告 index.html。');
         }, 9000);
       }
       async function openHostModal() {
@@ -1784,9 +1781,14 @@
         ['未复现', 'minus'],
       ]);
       const states = ['待核对', '通过', '失败', '证据不足', '未复现'];
-      const checks = (t) => (t.checks?.length ? t.checks : [{ label: t.note || t.detail || t.verdict || '待核对', verdict: t.verdict }]);
+      const noChecks = '本段无检查项';
+      function checks(t) {
+        if (t.playbackOnly) return [];
+        return t.checks?.length ? t.checks : [{ label: t.note || t.detail || t.verdict || '待核对', verdict: t.verdict }];
+      }
       function state(t) {
         const all = checks(t);
+        if (!all.length) return '';
         return all.some((c) => c.verdict === '失败') ? '失败' : all.every((c) => c.verdict === '通过') ? '通过' : '待核对';
       }
       const report = JSON.parse($('report').textContent);
@@ -1813,11 +1815,7 @@
         $('summary').hidden = editing || !data.summary;
         const context = $('context');
         context.hidden = editing;
-        const label = el(
-          'span',
-          null,
-          'Calcite · ' + (mediaFailed ? ($('still').hidden ? '视频不可用' : '步骤截图') : mediaLabel(data.videoInfo, data.video)),
-        );
+        const label = el('span', null, 'Calcite · ' + (mediaFailed ? '视频不可用' : mediaLabel(data.videoInfo, data.video)));
         if (data.lowFps) label.append(' · ', el('strong', null, '游戏低帧率'));
         context.replaceChildren(icon('action'), label);
       }
@@ -1826,14 +1824,15 @@
         const all = data.trials.flatMap(checks);
         const pass = all.filter((c) => c.verdict === '通过').length;
         const fail = all.filter((c) => c.verdict === '失败').length;
-        $('count').textContent = pass + ' / ' + all.length + ' 通过';
+        $('count').textContent = all.length ? pass + ' / ' + all.length + ' 通过' : noChecks;
         $('stats').replaceChildren();
+        if (!all.length) $('stats').append(el('span', null, noChecks));
         for (const [verdict, n] of [
           ['通过', pass],
           ['失败', fail],
           ['待核对', all.length - pass - fail],
         ]) {
-          if (verdict === '待核对' && !n) continue;
+          if (!all.length || (verdict === '待核对' && !n)) continue;
           const part = el('span', null, n + ' ' + verdict);
           part.dataset.state = verdict;
           part.prepend(el('i', 'dot'));
@@ -1871,7 +1870,7 @@
           const list = checks(t);
           const label = el('span', null, t.label);
           const n = list.filter((c) => c.verdict === '通过').length;
-          label.append(el('small', null, n + '/' + list.length + ' 通过'));
+          label.append(el('small', null, list.length ? n + '/' + list.length + ' 通过' : noChecks));
           const badge = el('span', 'step-icon');
           badge.append(icon('tube'));
           badge.setAttribute('role', 'img');
@@ -2409,7 +2408,15 @@
         $('exportState').hidden = $('cancelExport').hidden = false;
         $('closeExport').hidden = true;
         try {
-          const rows = data.trials.map(({ startMs, endMs, label, checks, cues }) => ({ startMs, endMs, label, checks, cues }));
+          const rows = data.trials.map(({ startMs, endMs, label, checks, cues, verdict, playbackOnly }) => ({
+            startMs,
+            endMs,
+            label,
+            checks,
+            cues,
+            verdict,
+            playbackOnly,
+          }));
           exportedVideo = await recordEffects(movie.currentSrc || movie.src, structuredClone(rows), data.gaps, motion.mode, job.signal);
           const save = $('saveAgain');
           save.href = URL.createObjectURL(exportedVideo);
@@ -2478,8 +2485,7 @@
         const changed = current !== active;
         if (changed) showChapter(active);
         trackCheck(ms, changed, follow);
-        if (mediaFailed) showFallback(active);
-        else highlight(ms, idx, label);
+        if (!mediaFailed) highlight(ms, idx, label);
         $('position').value = ms;
         $('time').textContent = movie ? stamp(ms) : String(current + 1);
         $('total').textContent = '/ ' + (movie ? stamp(data.durationMs) : data.trials.length);
@@ -2530,6 +2536,8 @@
         $('screen').setAttribute('aria-label', compact ? '打开验收回放' : movie ? $('play').title : '查看截图');
       }
       function fold(value) {
+        if (!movie || mediaFailed) value = false;
+        $('close').hidden = (!movie || mediaFailed) && host !== 'modal';
         compact = value;
         $('workspace').classList.toggle('compact', value);
         $('count').hidden = !value;
@@ -2562,10 +2570,8 @@
           if (host === 'card' && typeof window.openai?.requestModal === 'function') return openHostModal();
           return expandLocal();
         }
-        if (mediaFailed) {
-          if (!$('still').hidden) zoom($('still').src);
-          else $('original').click();
-        } else if (!movie) zoom($('still').src);
+        if (mediaFailed) $('original').click();
+        else if (!movie) zoom($('still').src);
         else if (movie.paused) play();
         else movie.pause();
       }
@@ -2836,7 +2842,7 @@
         if (e.key === 'Escape' && data) {
           if ($('stage').classList.contains('marking')) marking(false);
           else if ($('stage').classList.contains('wide')) setWide(false);
-          else if (!compact && !$('zoom').open && !editing) $('close').click();
+          else if (!compact && !$('close').hidden && !$('zoom').open && !editing) $('close').click();
           return;
         }
         if (!data || $('zoom').open || e.target.closest('input,textarea,select,button,a')) return;
@@ -2866,17 +2872,10 @@
         updatePlayback();
       }
       let mediaFailed = false;
-      function showFallback(index) {
-        const frames = data.trials[index]?.frames;
-        const image = data.stills?.[index] || (frames?.find((f) => f.phase === 'during') ?? frames?.[0])?.file;
-        const still = $('still');
-        still.hidden = !image;
-        if (image) still.src = image;
-        $('screen').setAttribute('aria-label', image ? '查看步骤截图' : '下载视频');
-      }
       function playbackFailed() {
         mediaFailed = true;
         movie.hidden = true;
+        fold(false);
         for (const id of [
           'tools',
           'play',
@@ -2900,13 +2899,13 @@
         }
         $('download').title = data.preview ? '下载预览视频' : '下载原始视频';
         symbol('download');
-        showFallback(current);
+        $('screen').setAttribute('aria-label', $('download').title);
+        $('screen').append(el('span', null, '无法播放 · 点击' + $('download').title));
         updateTitle();
-        const hint = $('still').hidden ? '可下载视频或打开独立报告。' : '当前显示步骤截图，可点击右侧清单切换。';
         status(
           data.video === 'review.mp4'
-            ? '请确认完整报告已解压，且 review.mp4 与 index.html 在同一目录。' + hint
-            : '当前窗口无法播放内嵌视频。' + hint,
+            ? '请确认完整报告已解压，且 review.mp4 与 index.html 在同一目录。'
+            : '当前窗口无法播放内嵌视频。请下载视频或打开完整报告。',
         );
       }
       // 按需解码内嵌媒体。不同宿主允许的 URL 类型和视频编码不同，原片下载始终保留原始字节。
@@ -3211,7 +3210,7 @@
         $('export').disabled = true;
         try {
           const copy = structuredClone(data);
-          copy.compact = true;
+          copy.compact = !!movie;
           if (movie) copy.video = await embed(files[0]);
           else for (const [i, t] of copy.trials.entries()) t.frames[0].file = await embed(files[i]);
           const html = blank.replace(

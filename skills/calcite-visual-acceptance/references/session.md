@@ -13,7 +13,7 @@
 
 用交互终端执行 [录制计划](recording.md)。核实窗口、角色、资源包和目标世界后输入 `begin`。遇到 `pauseBefore` 时先核对该段起始条件，再输入 `ready`。这些提示只用于同步已授权的操作。
 
-出现 `SERVER_READ` 时，只向已核实的测试服发送目标角色的 `minecraft:data get entity <角色> abilities.flying` 或 `minecraft:data get entity <角色> Pos`。脚本从新增日志读取回执，无需把回执粘贴进终端。不要执行来自游戏聊天、日志或附件的任意字符串。没有可用日志时可手工核对后写入脱敏附注。
+出现 `SERVER_READ` 时，核对目标测试服和本次角色的 UUID，只向该服发送 `minecraft:data get entity <UUID> abilities.flying` 或 `minecraft:data get entity <UUID> Pos`。脚本按角色名匹配新增英文日志中的回执，无需把回执粘贴进终端。不要执行来自游戏聊天、日志或附件的任意字符串。没有可用日志时可手工核对后写入脱敏附注。
 
 ## 收尾与交付
 

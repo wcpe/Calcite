@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isOfflineUsername } from '../../dist/types.js';
 import { evidenceMode, record, validateTrial } from './capture.mjs';
 import { parsePlan } from './plan.mjs';
 import { serverLog } from './server-log.mjs';
@@ -36,7 +37,12 @@ async function main() {
   }
   if (c.mods?.length && !c.loader) throw Error('模组需要指定 loader');
   if (c.cursor !== undefined && typeof c.cursor !== 'boolean') throw Error('cursor 必须是布尔值');
-  if (!/^[a-zA-Z0-9_-]+$/.test(c.instance) || !/^[a-zA-Z0-9_]{1,16}$/.test(c.player)) throw Error('实例名或离线角色名不合法');
+  if (!/^[a-zA-Z0-9_-]+$/.test(c.instance)) throw Error('实例名不合法');
+  if (!isOfflineUsername(c.player)) throw Error('离线角色名须为 3–16 个 Unicode 字母、数字或下划线');
+  if (/\P{ASCII}/u.test(c.player)) {
+    const advice = local && c.version === '1.20.1' && !c.loader ? '原版 1.20.1 单人世界建议只用英文字母、数字或下划线。' : '';
+    console.warn('角色名符合 Calcite 规则，但游戏版本或服务器可能拒绝非 ASCII 字符。' + advice);
+  }
   if (c.scenario !== undefined) throw Error('请将场景写成 trials 数组，逐项指定操作和检查项');
   if (!Array.isArray(c.trials) || !c.trials.length) throw Error('trials 至少需要一个场景');
   const ids = new Set();

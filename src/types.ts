@@ -892,6 +892,11 @@ export function parseServer(server: string | ServerAddress): ServerAddress {
   return { host: s, port: 25565 };
 }
 
+/** Match offline player names by Unicode code point, including names read from visual plans. */
+export function isOfflineUsername(name: unknown): boolean {
+  return typeof name === 'string' && /^[\p{L}\p{N}_]{3,16}$/u.test(name);
+}
+
 /** Offline username derived from a client name (3-16 Unicode letters, digits or underscores). */
 export function defaultUsername(name: string): string {
   return name
