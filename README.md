@@ -791,6 +791,7 @@ await bot.arthasObserve('watch', {
 | `minecraft/` | 各版本共享的游戏文件、库与资源 |
 | `minecraft/.calcite/version-index/` | wcpe/HeadlessMC 启动和安装时共用的公开版本索引 |
 | `instances/<name>/` | 各实例独立的游戏目录（`options.txt`、日志、截图） |
+| `hmc/` | 按版本缓存的启动器、可选的本地 JAR 和 `local.sha256` |
 | `hmc-home/.auth/default/` | 已保存的微软登录凭据（权限 600，请妥善保管） |
 | `instances/<name>/.headlessmc/` | 该实例的 HeadlessMC 配置、账号副本与缓存 |
 | `java/` | 自动下载的 Java 运行时 |
@@ -803,16 +804,29 @@ await bot.arthasObserve('watch', {
 | `CALCITE_LOG_LEVEL` | 日志级别：`debug`、`info`、`warn`、`error`、`silent` |
 | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | HTTP 代理。Calcite 自身的下载使用该代理，并将其转换为 Java 系统属性传给 HeadlessMC 与游戏进程（Java 不支持代理认证；游戏与服务器之间的连接不经过代理） |
 | `CALCITE_JAVA_<主版本>` | 指定某个 Java 主版本的路径，例如 `CALCITE_JAVA_8` |
-| `CALCITE_HMC_JAR` / `CALCITE_HMC_URL` | 使用自定义的 HeadlessMC |
+| `CALCITE_HMC_JAR` | 指定可信本地 HeadlessMC JAR 的路径，优先级最高 |
+| `CALCITE_HMC_URL` | 指定同一发布包的镜像地址，仍校验 Calcite 固定的 SHA-256 |
 | `CALCITE_PROBE_DIR` | 探针目录，路径中不能包含空格 |
 
-### 使用本地 HeadlessMC
+### HeadlessMC 下载与本地覆盖
 
-单次使用可设置 `CALCITE_HMC_JAR`。长期使用时，在 wcpe/HeadlessMC 仓库根目录构建并登记本地包。下例适用于 Linux 和 JDK 25。
+首次需要启动器时，Calcite 默认从 [wcpe/HeadlessMC Releases](https://github.com/wcpe/headlessmc/releases) 下载指定版本的 `headlessmc.jar`。
+版本和 SHA-256 固定在 [src/hmc.ts](src/hmc.ts)。下载和复用缓存时都会校验文件，缓存损坏会重新下载，校验失败的包不会执行。
+多个实例共用同一份下载。更新版本时使用新文件名，已登记的本地包保持不变。
+
+按以下优先级选择启动器。
+
+1. `CALCITE_HMC_JAR` 直接使用指定的本地文件，相对路径以调用 Calcite 时的工作目录为准。请只指向可信的 JAR。
+2. `CALCITE_HMC_URL` 从镜像获取同一版本，和默认地址共用校验值与缓存。
+3. `hmc/local.sha256` 指定按内容摘要登记的本地构建。文件缺失或校验失败会报错。
+4. 默认下载并缓存 wcpe 发布包。
+
+需要测试自编译版本时，可在 [wcpe/HeadlessMC](https://github.com/wcpe/headlessmc) 仓库执行以下命令登记本地包。示例使用 Linux 和 JDK 25。
 
 ```bash
-./gradlew :headlessmc-application:quarkusBuild -PuberJar
-jar=headlessmc-application/build/headlessmc-application-3.0.0-RC9-runner.jar
+set -eu
+scripts/build-wcpe-release.sh
+jar=build/wcpe-release/headlessmc.jar
 dir="${CALCITE_HOME:-$HOME/.calcite}/hmc"
 mkdir -p "$dir"
 digest=$(sha256sum "$jar" | cut -d ' ' -f 1)
@@ -821,12 +835,11 @@ install -m 600 "$jar" "$dir/headlessmc-$digest.jar" &&
   mv "$dir/local.sha256.tmp" "$dir/local.sha256"
 ```
 
-启动时优先采用显式设置的 `CALCITE_HMC_JAR` 或 `CALCITE_HMC_URL`，其次检查 `hmc/local.sha256` 和对应文件的 SHA-256。
-登记的文件缺失或校验失败时会报错。将 `local.sha256` 改名即可恢复默认上游包。已启动的客户端继续使用原有进程。
+取消上述环境变量并将 `hmc/local.sha256` 改名即可恢复默认发布包。已启动的客户端继续使用原有进程。
 
 ### 版本索引与手动刷新
 
-Calcite 的 Mojang 清单和本地 HeadlessMC 的 Vanilla、Fabric、Forge、NeoForge 索引默认缓存 **180 天**。
+Calcite 的 Mojang 清单和 HeadlessMC 的 Vanilla、Fabric、Forge、NeoForge 索引默认缓存 **180 天**。
 读取缓存不会延长有效期。`release`、`snapshot` 等别名按当前清单解析。指定清单里还没有的 Minecraft 版本号时，Calcite 会提前查询一次。
 
 ```bash
@@ -835,7 +848,9 @@ calcite versions --refresh neoforge  # 只刷新 NeoForge，不请求其他平�
 calcite versions --refresh mojang    # 只刷新 Calcite 的 Mojang 清单
 ```
 
-可选索引名为 `all`、`mojang`、`vanilla`、`fabric`、`forge` 和 `neoforge`。未配置本地 HeadlessMC 时，默认仅刷新 Mojang 清单。
+可选索引名为 `all`、`mojang`、`vanilla`、`fabric`、`forge` 和 `neoforge`。省略索引名时刷新全部五项。
+`calcite versions` 和 `calcite versions --refresh mojang` 只使用 Mojang 清单。刷新平台索引时自动准备 HeadlessMC 和 Java 25。
+自定义启动器需要支持 `version refresh`。全量刷新时若启动器不可用，仍会尝试刷新 Mojang 清单，命令以非零状态退出。
 各索引独立校验并原子替换。超时、下载失败或数据无效时继续使用该项的旧文件，内容和修改时间不变。
 HeadlessMC 没有可用旧文件时会回退到内置索引。Calcite 的 Mojang 清单没有内置副本，首次下载失败会明确报错。
 手动刷新只更新版本列表，不会升级游戏、加载器或修改实例配置。
@@ -867,7 +882,7 @@ HeadlessMC 没有可用旧文件时会回退到内置索引。Calcite 的 Mojang
 ## 工作原理
 
 1. Calcite 解析 Mojang 版本清单，下载客户端、库与资源文件，并逐一校验哈希。资源文件在首次成功启动时完整校验一次，之后的启动不再逐个计算哈希。
-2. 使用 [HeadlessMC](https://github.com/headlesshq/headlessmc) 3 启动游戏。每个实例拥有独立的游戏目录、HeadlessMC 配置和启动参数，并发启动互不干扰。
+2. 使用 [wcpe/HeadlessMC](https://github.com/wcpe/headlessmc) 3 启动游戏。每个实例拥有独立的游戏目录、HeadlessMC 配置和启动参数，并发启动互不干扰。
 3. 向游戏注入一个轻量 Java Agent（探针）。探针借助 Mojang 官方映射表（模组环境下转换为 intermediary 或 SRG 名称）定位游戏内部类，并通过本地 TCP 连接与 Calcite 交换 JSON 消息。
 4. 在 Linux 无显示环境中，Calcite 启动共享的 Xvfb，并在检测到可用 GPU 与 VirtualGL 时通过 EGL 后端（`/dev/dri/renderD*`）进行硬件加速渲染；无 GPU 或禁用时使用 Mesa `llvmpipe` 软件渲染（Minecraft 26.x 软件模式下改用 SDL EGL 路径）。同时保留 NVIDIA 无头 Xorg 作为显式备选。
 5. 探针在加载阶段使用内置零依赖字节码插桩器为 `Minecraft.runTick`、`Window.updateDisplay`、`DeltaTracker`/`Timer`、`Util.getNanos`、`Blaze3D.getTime` 与 `GLFW.nglfwCreateWindow` 注入轻量钩子，在零外部依赖的前提下实现渲染帧回调、固定时间步客户端时钟、无焦点干扰窗口控制与三重 PBO 帧缓冲直采，并向扩展 jar 开放 `onFrame` / `onFrameStart` / `hookClock` API。

@@ -318,7 +318,14 @@ program
     try {
       const paths = resolvePaths();
       if (o.refresh && o.refresh !== 'mojang') {
-        await refreshHmcIndexes(paths, o.refresh, out);
+        try {
+          await refreshHmcIndexes(paths, o.refresh, out);
+        } catch (err) {
+          if (o.refresh !== 'all') throw err;
+          // A launcher failure must not prevent an independent Mojang refresh.
+          process.stderr.write(`error: HeadlessMC refresh failed: ${(err as Error).message}\n`);
+          process.exitCode = 1;
+        }
         if (o.refresh !== 'all') return;
       }
       const manifest = await getManifest(paths, {

@@ -1,17 +1,17 @@
 # Third-party notices
 
-Calcite does not bundle the software below; it downloads it at runtime from the original publishers and
-verifies the published checksums.
+Calcite downloads these components separately at runtime.
 
 ## HeadlessMC
 
-Calcite launches Minecraft through [HeadlessMC](https://github.com/headlesshq/headlessmc) (pinned release,
-SHA-256 verified), which is distributed under the following license:
+Calcite uses the [wcpe fork](https://github.com/wcpe/headlessmc) of
+[HeadlessMC](https://github.com/headlesshq/headlessmc) by default. The release tag and SHA-256
+digest are pinned in `src/hmc.ts`. The launcher is distributed under the following license:
 
 ```
 MIT License
 
-Copyright (c) 2025 3arthqu4ke
+Copyright (c) 2026 3arthqu4ke
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -29,7 +29,8 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.```
+SOFTWARE.
+```
 
 ## Minecraft
 

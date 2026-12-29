@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdir, readFile, readdir, stat, utimes, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { getManifest, resolveVersion } from '../dist/mojang.js';
 import { resolvePaths } from '../dist/paths.js';
 import { tempDir } from './helpers.mjs';
@@ -127,4 +130,36 @@ test('an update missing the currently requested version keeps the installed vers
   assert.equal((await resolveVersion(paths, '1.20.1')).id, '1.20.1');
   assert.equal(remote.count, 1);
   assert.equal(await readFile(file, 'utf8'), JSON.stringify(old));
+});
+
+test('listing and Mojang refresh work independently of a broken HeadlessMC pin', async (t) => {
+  const paths = resolvePaths(await tempDir(t, 'calcite-versions-'));
+  await mkdir(paths.meta);
+  await mkdir(paths.hmcJars);
+  await writeFile(join(paths.meta, 'version_manifest_v2.json'), JSON.stringify(manifest('1.20.1')));
+  await writeFile(join(paths.hmcJars, 'local.sha256'), 'invalid');
+
+  const connections = [];
+  const proxy = http.createServer();
+  proxy.on('connect', (req, socket) => {
+    connections.push(req.url);
+    socket.end('HTTP/1.1 503 Unavailable\r\n\r\n');
+  });
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  t.after(() => proxy.close());
+  const env = { ...process.env, CALCITE_HOME: paths.home, HTTPS_PROXY: `http://127.0.0.1:${proxy.address().port}`, NO_PROXY: 'localhost' };
+  delete env.CALCITE_HMC_JAR;
+  delete env.CALCITE_HMC_URL;
+  const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+  const versions = (...args) => promisify(execFile)(process.execPath, [cli, 'versions', ...args], { env, timeout: 15000 });
+  assert.match((await versions()).stdout, /latest release 1\.20\.1/);
+  assert.deepEqual(connections, []);
+  assert.match((await versions('--refresh', 'mojang')).stdout, /mojang: refresh failed, using cached index/);
+  await assert.rejects(versions('--refresh'), (err) => {
+    assert.equal(err.code, 1);
+    assert.match(err.stderr, /Invalid HeadlessMC SHA-256/);
+    assert.match(err.stdout, /mojang: refresh failed, using cached index/);
+    return true;
+  });
+  assert.deepEqual(connections, ['piston-meta.mojang.com:443', 'piston-meta.mojang.com:443']);
 });
