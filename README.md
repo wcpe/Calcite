@@ -222,7 +222,7 @@ calcite launch play.example.com -V 1.21.11 -n Bot1
 | --- | --- |
 | `calcite launch [server]` | 启动客户端并在终端中交互；`-w <存档>` 进入单人世界 |
 | `calcite install [version]` | 预下载指定版本（客户端、库、资源、Java），不启动游戏；`-l, --loader` 同时安装模组加载器 |
-| `calcite versions` | 列出可用版本（`-t release\|snapshot\|old_beta\|old_alpha\|all`，`-l <数量>`） |
+| `calcite versions` | 列出可用版本（`-t release\|snapshot\|old_beta\|old_alpha\|all`，`-l <数量>`），用 `--refresh [索引名]` 手动刷新 |
 | `calcite login` | 微软账号登录（设备码） |
 | `calcite accounts` | 列出已保存的微软账号 |
 | `calcite logout <name>` | 删除已保存的微软账号 |
@@ -789,6 +789,7 @@ await bot.arthasObserve('watch', {
 | 目录 | 内容 |
 | --- | --- |
 | `minecraft/` | 各版本共享的游戏文件、库与资源 |
+| `minecraft/.calcite/version-index/` | wcpe/HeadlessMC 启动和安装时共用的公开版本索引 |
 | `instances/<name>/` | 各实例独立的游戏目录（`options.txt`、日志、截图） |
 | `hmc-home/.auth/default/` | 已保存的微软登录凭据（权限 600，请妥善保管） |
 | `instances/<name>/.headlessmc/` | 该实例的 HeadlessMC 配置、账号副本与缓存 |
@@ -804,6 +805,40 @@ await bot.arthasObserve('watch', {
 | `CALCITE_JAVA_<主版本>` | 指定某个 Java 主版本的路径，例如 `CALCITE_JAVA_8` |
 | `CALCITE_HMC_JAR` / `CALCITE_HMC_URL` | 使用自定义的 HeadlessMC |
 | `CALCITE_PROBE_DIR` | 探针目录，路径中不能包含空格 |
+
+### 使用本地 HeadlessMC
+
+单次使用可设置 `CALCITE_HMC_JAR`。长期使用时，在 wcpe/HeadlessMC 仓库根目录构建并登记本地包。下例适用于 Linux 和 JDK 25。
+
+```bash
+./gradlew :headlessmc-application:quarkusBuild -PuberJar
+jar=headlessmc-application/build/headlessmc-application-3.0.0-RC9-runner.jar
+dir="${CALCITE_HOME:-$HOME/.calcite}/hmc"
+mkdir -p "$dir"
+digest=$(sha256sum "$jar" | cut -d ' ' -f 1)
+install -m 600 "$jar" "$dir/headlessmc-$digest.jar" &&
+  printf '%s\n' "$digest" > "$dir/local.sha256.tmp" &&
+  mv "$dir/local.sha256.tmp" "$dir/local.sha256"
+```
+
+启动时优先采用显式设置的 `CALCITE_HMC_JAR` 或 `CALCITE_HMC_URL`，其次检查 `hmc/local.sha256` 和对应文件的 SHA-256。
+登记的文件缺失或校验失败时会报错。将 `local.sha256` 改名即可恢复默认上游包。已启动的客户端继续使用原有进程。
+
+### 版本索引与手动刷新
+
+Calcite 的 Mojang 清单和本地 HeadlessMC 的 Vanilla、Fabric、Forge、NeoForge 索引默认缓存 **180 天**。
+读取缓存不会延长有效期。`release`、`snapshot` 等别名按当前清单解析。指定清单里还没有的 Minecraft 版本号时，Calcite 会提前查询一次。
+
+```bash
+calcite versions --refresh           # 刷新全部索引并列出 Minecraft 版本
+calcite versions --refresh neoforge  # 只刷新 NeoForge，不请求其他平台
+calcite versions --refresh mojang    # 只刷新 Calcite 的 Mojang 清单
+```
+
+可选索引名为 `all`、`mojang`、`vanilla`、`fabric`、`forge` 和 `neoforge`。未配置本地 HeadlessMC 时，默认仅刷新 Mojang 清单。
+各索引独立校验并原子替换。超时、下载失败或数据无效时继续使用该项的旧文件，内容和修改时间不变。
+HeadlessMC 没有可用旧文件时会回退到内置索引。Calcite 的 Mojang 清单没有内置副本，首次下载失败会明确报错。
+手动刷新只更新版本列表，不会升级游戏、加载器或修改实例配置。
 
 ## 故障排查
 

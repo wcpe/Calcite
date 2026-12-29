@@ -6,6 +6,7 @@ import { listAccounts, removeAccount, startLogin } from './accounts.js';
 import { Client, defaultUsername, installVersion, type Account, type GameEvent, type GpuMode, type RenderMode } from './client.js';
 import { hasSharedLib, which } from './display.js';
 import { createSystemGpuProbe, inspectLinuxGpuEnvironment } from './gpu.js';
+import { HMC_INDEXES, refreshHmcIndexes } from './hmc.js';
 import { findJavaInstalls } from './java.js';
 import { setLogLevel } from './log.js';
 import { getManifest } from './mojang.js';
@@ -308,9 +309,25 @@ program
     new Option('-t, --type <type>', 'version type').choices(['release', 'snapshot', 'old_beta', 'old_alpha', 'all']).default('release'),
   )
   .option('-l, --limit <n>', 'how many', positiveInt, 20)
-  .action(async (o: { type: string; limit: number }) => {
+  .addOption(
+    new Option('--refresh [index]', 'refresh all version indexes or only the named index, keeping cached data on failure')
+      .choices(['all', 'mojang', ...HMC_INDEXES])
+      .preset('all'),
+  )
+  .action(async (o: { type: string; limit: number; refresh?: string }) => {
     try {
-      const manifest = await getManifest(resolvePaths());
+      const paths = resolvePaths();
+      if (o.refresh && o.refresh !== 'mojang') {
+        await refreshHmcIndexes(paths, o.refresh, out);
+        if (o.refresh !== 'all') return;
+      }
+      const manifest = await getManifest(paths, {
+        refresh: !!o.refresh,
+        onRefresh: (status) => {
+          if (o.refresh || status === 'cached')
+            out(`Version index mojang: ${status === 'updated' ? 'updated' : 'refresh failed, using cached index'}`);
+        },
+      });
       out(`latest release ${manifest.latest.release}, snapshot ${manifest.latest.snapshot}`);
       for (const v of manifest.versions.filter((v) => o.type === 'all' || v.type === o.type).slice(0, o.limit)) {
         out(`${v.id.padEnd(24)} ${v.type.padEnd(9)} ${v.releaseTime.slice(0, 10)}`);
@@ -432,7 +449,7 @@ program
       out(`accounts: unreadable (${(err as Error).message})`);
     }
     try {
-      const m = await getManifest(paths, { refresh: true });
+      const m = await getManifest(paths, { refresh: true, allowFallback: false });
       out(`mojang: reachable (latest ${m.latest.release})`);
     } catch (err) {
       out(`mojang: UNREACHABLE (${(err as Error).message})`);

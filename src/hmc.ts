@@ -1,10 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { download, javaProxyProps } from './net.js';
+import { ensureLauncherJava } from './java.js';
+import { download, hashFile, javaProxyProps } from './net.js';
 import type { CalcitePaths } from './paths.js';
 
 /** Pinned HeadlessMC release (MIT, https://github.com/headlesshq/headlessmc). */
@@ -12,12 +13,81 @@ export const HMC_VERSION = '3.0.0-RC3';
 export const HMC_URL = `https://github.com/headlesshq/headlessmc/releases/download/${HMC_VERSION}/headlessmc.jar`;
 export const HMC_SHA256 = 'dcc061a336ecf7aa638794bd47840fa9970b31d562e630e84c3d587c906153a8';
 
-/** Path of the HeadlessMC jar (CALCITE_HMC_JAR overrides the pinned download). */
-export async function ensureHmc(paths: CalcitePaths): Promise<string> {
+/** A per-home local build is opt-in. Never replace the pinned upstream jar with a fork. */
+async function localHmc(paths: CalcitePaths): Promise<string | undefined> {
+  const pin = join(paths.hmcJars, 'local.sha256');
+  let digest: string;
+  try {
+    digest = (await readFile(pin, 'utf8')).trim();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw err;
+  }
+  if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error(`Invalid HeadlessMC SHA-256 in ${pin}`);
+  const file = join(paths.hmcJars, `headlessmc-${digest}.jar`);
+  if ((await hashFile(file, 'sha256')) !== digest) throw new Error(`Local HeadlessMC SHA-256 mismatch: ${file}`);
+  return file;
+}
+
+/** Explicit environment settings take precedence over the local pin and the upstream default. */
+async function configuredLocalHmc(paths: CalcitePaths): Promise<string | undefined> {
   if (process.env.CALCITE_HMC_JAR) return process.env.CALCITE_HMC_JAR;
+  if (!process.env.CALCITE_HMC_URL) return localHmc(paths);
+}
+
+export async function ensureHmc(paths: CalcitePaths): Promise<string> {
+  const local = await configuredLocalHmc(paths);
+  if (local) return local;
   const file = join(paths.hmcJars, `headlessmc-${HMC_VERSION}.jar`);
   await download(process.env.CALCITE_HMC_URL || HMC_URL, file, { sha256: HMC_SHA256 });
   return file;
+}
+
+/** Reuse public metadata across installations and launches. Keep account data and version matches per instance. */
+export function hmcMinecraftProperties(minecraftDir: string): Record<string, string> {
+  return {
+    'hmc.files.mc': minecraftDir,
+    'hmc.version-index.directory': join(minecraftDir, '.calcite', 'version-index'),
+    // Calcite manages both runtimes. A private launcher home would check for updates on every new instance.
+    'hmc.updater.enabled': 'false',
+    'hmc.java.check-for-updates': 'false',
+  };
+}
+
+export const HMC_INDEXES = ['vanilla', 'fabric', 'forge', 'neoforge'] as const;
+
+/** Only the local HeadlessMC fork has the version refresh command. Never fetch a launcher to list versions. */
+export async function refreshHmcIndexes(paths: CalcitePaths, target: string, report: (line: string) => void): Promise<void> {
+  const hmcJar = await configuredLocalHmc(paths);
+  if (!hmcJar) {
+    if (target !== 'all') throw new Error('Refreshing platform indexes requires the local HeadlessMC build');
+    report('No local HeadlessMC build configured, refreshing the Mojang manifest only');
+    return;
+  }
+  const java = await ensureLauncherJava(paths, { allowDownload: false });
+  await mkdir(paths.hmcHome, { recursive: true });
+  const location = await mkdtemp(join(paths.hmcHome, 'refresh-'));
+  try {
+    const pending = new Set<string>(target === 'all' ? HMC_INDEXES : [target]);
+    const run = runHmc({
+      javaPath: java.path,
+      hmcJar,
+      location,
+      props: hmcMinecraftProperties(paths.minecraft),
+      command: ['version', 'refresh', ...(target === 'all' ? [] : [target])],
+      onLine: (line) => {
+        const status = /Version index ([a-z]+): .+/.exec(line);
+        if (status && pending.delete(status[1])) report(status[0]);
+      },
+    });
+    // The last status can still be buffered when the child emits exit. Wait for the pipes to close too.
+    const code = await new Promise<number | null>((resolve) => run.child.once('close', resolve));
+    if (code !== 0 || pending.size) {
+      throw new Error('HeadlessMC could not refresh indexes. Check that the local build supports "version refresh".');
+    }
+  } finally {
+    await rm(location, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /** Escapes one entry of a comma separated HeadlessMC list setting. */
