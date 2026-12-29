@@ -75,6 +75,19 @@ test('an expired index is refreshed once and the next read reuses the result', a
   assert.deepEqual(await readdir(paths.meta), ['version_manifest_v2.json']);
 });
 
+test('small file clock differences are tolerated but a far-future timestamp triggers a refresh', async (t) => {
+  const { paths, file, old, remote } = await fixture(t);
+  const modified = (await stat(file)).mtimeMs;
+  let now = Math.floor(modified) - 16;
+  t.mock.method(Date, 'now', () => now);
+  assert.deepEqual(await getManifest(paths), old);
+  assert.equal(remote.count, 0);
+  assert.equal((await stat(file)).mtimeMs, modified);
+  now -= day;
+  assert.equal((await getManifest(paths)).latest.release, '1.21.1');
+  assert.equal(remote.count, 1);
+});
+
 test('a manual refresh replaces a fresh file, while a newly requested id triggers only one lookup', async (t) => {
   const { paths, remote } = await fixture(t);
   assert.equal((await resolveVersion(paths, '1.21.1')).id, '1.21.1');

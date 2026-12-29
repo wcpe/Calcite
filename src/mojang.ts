@@ -46,6 +46,8 @@ export interface VersionJson {
 }
 
 const MANIFEST_TTL_MS = 180 * 24 * 60 * 60_000;
+// The filesystem clock can be slightly ahead of Date.now() immediately after a write.
+const MANIFEST_CLOCK_SKEW_MS = 1_000;
 
 function checkedManifest(input: unknown): Manifest {
   const result = manifestSchema.safeParse(input);
@@ -75,8 +77,9 @@ export async function getManifest(
     const info = await stat(file);
     cached = checkedManifest(JSON.parse(await readFile(file, 'utf8')));
     const age = Date.now() - info.mtimeMs;
+    const fresh = age >= -MANIFEST_CLOCK_SKEW_MS && age < MANIFEST_TTL_MS;
     // A newly requested exact id can be newer than the cache. Give it one lookup immediately.
-    if (!refresh && age >= 0 && age < MANIFEST_TTL_MS && (!pinnedId || cached.versions.some((v) => v.id === pinnedId))) return cached;
+    if (!refresh && fresh && (!pinnedId || cached.versions.some((v) => v.id === pinnedId))) return cached;
   } catch {
     // The file is absent, unreadable or incompatible.
   }
