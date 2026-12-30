@@ -26,6 +26,13 @@ test('a headless run writes the probe settings and removes them when disposed', 
   run.poll(() => ticks++, 5);
   run.poll(() => (ticks += 100), 5);
   await new Promise((r) => setTimeout(r, 30));
+  run.suspendPoll();
+  const paused = ticks;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(ticks, paused, 'suspending pauses the existing poller');
+  run.resumePoll();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(ticks > paused, 'resuming restarts the existing poller');
   await run.dispose();
   const after = ticks;
   await new Promise((r) => setTimeout(r, 30));

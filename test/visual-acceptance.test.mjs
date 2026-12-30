@@ -101,7 +101,8 @@ test('check and record accept Unicode players and apply the same trial validatio
 });
 
 test('Unicode compatibility warnings leave successful check output as JSON', async (t) => {
-  if (['xdotool', 'Xvfb'].some((tool) => spawnSync('which', [tool]).status !== 0)) return t.skip('X11 tools unavailable');
+  const windows = process.platform === 'win32';
+  if (!windows && ['xdotool', 'Xvfb'].some((tool) => spawnSync('which', [tool]).status !== 0)) return t.skip('X11 tools unavailable');
   const root = await tempDir(t, 'visual-check-');
   const file = join(root, 'plan.json');
   const sample = await readSkill('calcite-visual-acceptance/assets/singleplayer.json');
@@ -110,7 +111,15 @@ test('Unicode compatibility warnings leave successful check output as JSON', asy
     await writeFile(file, JSON.stringify({ ...plan, ...options }));
     const result = visual('check', file);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { local: !options.server, trials: 1, evidence: 'screenshots', modCount: 0 });
+    assert.deepEqual(JSON.parse(result.stdout), {
+      local: !options.server,
+      backend: windows ? 'framebuffer' : 'x11',
+      account: windows ? 'microsoft' : 'offline',
+      trials: 1,
+      evidence: 'screenshots',
+      sampling: 'auto',
+      modCount: 0,
+    });
     return result.stderr;
   };
   assert.match(await check({ player: '测试玩家' }), /原版 1\.20\.1 单人世界.*英文字母、数字或下划线/);

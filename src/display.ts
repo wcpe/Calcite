@@ -39,7 +39,7 @@ export interface AcquireDisplayOptions {
 export function which(binary: string): string | null {
   for (const dir of (process.env.PATH || '').split(delimiter)) {
     if (!dir) continue;
-    const p = join(dir, binary);
+    const p = join(dir, process.platform === 'win32' && !binary.toLowerCase().endsWith('.exe') ? binary + '.exe' : binary);
     if (existsSync(p)) return p;
   }
   return null;

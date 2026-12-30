@@ -21,6 +21,7 @@ export class GameRun {
   /** The HeadlessMC process, once spawned. */
   hmc: HmcRun | null = null;
   private poller: NodeJS.Timeout | undefined;
+  private pollSuspensions = 0;
 
   private constructor(
     readonly probe: ProbeServer,
@@ -47,7 +48,21 @@ export class GameRun {
 
   /** Runs {@code task} every {@code intervalMs} until disposed; later calls keep the first poller. */
   poll(task: () => void, intervalMs: number): void {
-    this.poller ??= setInterval(task, intervalMs);
+    this.poller ??= setInterval(() => {
+      if (this.pollSuspensions === 0) task();
+    }, intervalMs);
+  }
+
+  suspendPoll(): void {
+    this.pollSuspensions++;
+  }
+
+  resumePoll(): void {
+    if (this.pollSuspensions > 0) this.pollSuspensions--;
+  }
+
+  get pollingSuspended(): boolean {
+    return this.pollSuspensions > 0;
   }
 
   async dispose(): Promise<void> {

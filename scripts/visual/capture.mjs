@@ -1,13 +1,10 @@
-/** 在已经连接到目标子服的 Calcite 客户端旁使用。只接受专用本地 X11 显示器。 */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+/** 采集同一个测试客户端的画面、输入和状态。窗口与输入由各平台单独核对。 */
 import { mkdir, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import { defaults, preflight, qualityNotice, summarize } from './quality.mjs';
 
-const execute = promisify(execFile);
 const check = (ok, msg) => {
   if (!ok) throw new Error(msg);
 };
@@ -66,30 +63,78 @@ export function evidenceMode(value = 'both') {
   return value;
 }
 
+export function samplingMode(value = 'auto') {
+  check(['auto', 'frame', 'every-frame', 'snapshot'].includes(value), 'sampling 仅支持 auto、frame、every-frame 或 snapshot');
+  return value;
+}
+
+// Only negotiate before the first input. Never hide a broken sampler or mix clocks mid-trial.
+async function openSampler(bot, mode, sampleMs) {
+  if (mode !== 'snapshot' && bot.startVisualSampling) {
+    try {
+      const strict = mode === 'every-frame';
+      return { kind: strict ? 'every-frame' : 'frame', ...(await bot.startVisualSampling(sampleMs, strict ? 'every-frame' : 'periodic')) };
+    } catch (error) {
+      if (mode !== 'auto' || !['unsupported', 'unknown_op'].includes(error.code)) throw error;
+    }
+  }
+  check(mode !== 'frame' && mode !== 'every-frame', '当前 SDK 不支持按帧采样');
+  if (bot.visualSnapshot) {
+    try {
+      return { kind: 'snapshot', initial: await bot.visualSnapshot() };
+    } catch (error) {
+      if (mode !== 'auto' || error.code !== 'unknown_op') throw error;
+    }
+  }
+  check(mode === 'auto', '当前 SDK 不支持合并快照');
+  return { kind: 'legacy' };
+}
+
+function sampleState(sample) {
+  if (sample.state) return sample.state;
+  return {
+    ready: true,
+    headless: false,
+    inGame: sample.inGame,
+    loading: sample.loading,
+    screen: sample.screen,
+    fps: sample.fps,
+    player: sample.player,
+  };
+}
+
+function sampleTime(sample, sampler) {
+  if (Number.isFinite(sample.capturedAtUs)) return sampler.timeOriginMs + sample.capturedAtUs / 1000;
+  return sample.capturedAt;
+}
+
+// The next deadline stays relative to the start of the trial, even after an overrun.
+export function nextSample(due, elapsed, period) {
+  const missed = Math.max(0, Math.floor((elapsed - due) / period));
+  return { due: due + (missed + 1) * period, missed };
+}
+
 export async function record(bot, config, scenario) {
   const {
     dir,
     title,
     subtitle = '',
     player,
-    windowId,
+    target: window,
     fps = defaults.fps,
     crf = defaults.crf,
     minGameFps,
     sampleMs = 40,
-    display = bot.status().display,
     mode,
     observe,
     metadata = {},
   } = config;
   const evidence = evidenceMode(config.evidence);
+  const sampling = samplingMode(config.sampling);
   const video = evidence !== 'screenshots';
-  check(/^:\d+(?:\.0)?$/.test(display) && bot.status().display === display, '仅使用与测试实例一致的专用本地 DISPLAY');
-  check(player && title && Number(windowId) > 0, '需要指定玩家、片名和已核实的游戏窗口 ID');
+  check(player && title && window, '需要指定玩家、片名和已核实的游戏窗口');
   check(integer(fps, 5, 60) && integer(sampleMs, 15, 1000), '录制帧率或采样间隔无效');
   check(integer(crf, 0, 51) && (minGameFps === undefined || integer(minGameFps, 1, 120)), '录制质量参数无效');
-  const env = { ...process.env, DISPLAY: display };
-  const xdo = async (...args) => (await execute('xdotool', args, { env, timeout: 2000 })).stdout.trim();
   let interrupted = false,
     recording = false,
     running = false;
@@ -99,25 +144,13 @@ export async function record(bot, config, scenario) {
   const ensureLive = () => check(!interrupted && (!recording || bot.recording()), '录制被中断');
   async function focused() {
     ensureLive();
-    check(Number(await xdo('getwindowfocus')) === Number(windowId), '焦点不在指定的游戏窗口');
+    await window.focused();
   }
-  // 只保留目标窗口内的相对坐标，避免把桌面位置带入验收材料。
-  const fields = (output) => Object.fromEntries([...output.matchAll(/^(\w+)=(-?\d+)$/gm)].map(([, key, value]) => [key, Number(value)]));
-  let region;
-  async function geometry() {
-    const { X: x, Y: y, WIDTH: width, HEIGHT: height } = fields(await xdo('getwindowgeometry', '--shell', String(windowId)));
-    check([x, y, width, height].every(Number.isInteger) && width > 1 && height > 1, '无法核对窗口范围');
-    if (region)
-      check(
-        x === region.x && y === region.y && Math.abs(region.width - width) <= 1 && Math.abs(region.height - height) <= 1,
-        '录制窗口位置或尺寸发生变化',
-      );
-    return region ?? { x, y, width, height };
-  }
+  // 保存窗口内的相对坐标，避免把桌面位置带入验收材料。
   async function pointer(box) {
-    const { X, Y } = fields(await xdo('getmouselocation', '--shell'));
-    const x = (X - box.x) / (box.width - 1),
-      y = (Y - box.y) / (box.height - 1);
+    const point = await window.pointer(box);
+    const x = point.x / (box.width - 1),
+      y = point.y / (box.height - 1);
     check(unit(x) && unit(y), '鼠标不在指定窗口内');
     return { x: +x.toFixed(5), y: +y.toFixed(5) };
   }
@@ -136,13 +169,7 @@ export async function record(bot, config, scenario) {
       await focused();
       if (signal.aborted) return;
       const ratio = duration ? Math.min(1, (ms() - begin) / duration) : 1;
-      await xdo(
-        'mousemove',
-        '--window',
-        String(windowId),
-        String(Math.round((from.x + dx * ratio) * (box.width - 1))),
-        String(Math.round((from.y + dy * ratio) * (box.height - 1))),
-      );
+      await window.move(Math.round((from.x + dx * ratio) * (box.width - 1)), Math.round((from.y + dy * ratio) * (box.height - 1)), screen);
       if (ratio === 1) break;
       const wait = Math.min(12, begin + duration - ms());
       if (wait > 0) await sleep(wait, undefined, { signal });
@@ -150,14 +177,13 @@ export async function record(bot, config, scenario) {
     const atMs = ms() - startMs;
     await focused();
     check((await state(true)).screen === screen, '移动中界面变化，停止操作');
-    const point = await pointer(await geometry());
+    const point = await pointer(await window.geometry());
     check(Math.abs(point.x - x) * box.width <= 1 && Math.abs(point.y - y) * box.height <= 1, '鼠标未到达目标位置');
     cues.push({ atMs, ...point, moveMs: atMs - (begin - startMs), zoom: step.zoom });
   }
   let dimension;
-  async function state(allowScreen) {
+  function validateState(s, allowScreen) {
     ensureLive();
-    const s = await bot.state();
     const p = s.player;
     check(p?.name === player && !s.loading && s.inGame !== false, '玩家已变更、断线或正在加载');
     check(!mode || mode === p.gameMode, '游戏模式不匹配');
@@ -165,6 +191,10 @@ export async function record(bot, config, scenario) {
     dimension ??= p.dimension;
     check(dimension === p.dimension, '测试过程中发生跨世界切换');
     return s;
+  }
+  async function state(allowScreen) {
+    ensureLive();
+    return validateState(await bot.state(), allowScreen);
   }
 
   await focused();
@@ -179,7 +209,7 @@ export async function record(bot, config, scenario) {
         return state(!!config.allowScreen);
       },
       target,
-      config.resize,
+      window.resize,
     );
     quality = { backend: gpu?.backend, renderer: gpu?.renderer, initial, preflight: current };
     console.log('录制前检查', JSON.stringify(quality));
@@ -200,7 +230,7 @@ export async function record(bot, config, scenario) {
     sampleMs,
     crf: video ? crf : undefined,
     quality,
-    cursor: video ? (config.cursor ?? true) : undefined,
+    cursor: video ? window.videoOptions.cursor : undefined,
     trials: [],
     gaps: [],
     incomplete: true,
@@ -211,17 +241,16 @@ export async function record(bot, config, scenario) {
   };
   await save();
   const held = new Set();
-  const send = async (down, name) => {
-    const mouse = /^mouse[1-5]$/.test(name);
+  const send = async (down, name, screen) => {
     if (down) held.add(name);
-    await xdo((mouse ? 'mouse' : 'key') + (down ? 'down' : 'up'), mouse ? name.slice(5) : name);
+    await window.send(down, name, screen);
     if (!down) held.delete(name);
   };
   const release = async () => {
     for (const key of [...held].reverse()) await send(false, key).catch(() => {});
     check(!held.size, '有按键未能释放，请关闭本次专用客户端');
   };
-  let origin;
+  let origin, startedAt;
   const ms = () => clock() - origin;
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', interrupt);
@@ -244,6 +273,7 @@ export async function record(bot, config, scenario) {
     check(!running, '场景须串行执行');
     validateTrial({ id, label, steps, settleMs, shotMs, allowScreen, checks }, new Set(journal.trials.map((t) => t.id)));
     running = true;
+    let session;
     const history = [],
       events = [],
       cues = [],
@@ -266,24 +296,46 @@ export async function record(bot, config, scenario) {
         await snap('before');
       }
       if (config.beforeTrial) await config.beforeTrial({ id });
-      const before = await state(allowScreen);
-      const startMs = ms();
+      ensureLive();
+      const sampler = await openSampler(bot, sampling, sampleMs);
+      session = sampler.session;
+      if (sampling === 'every-frame') check(sampler.mode === 'every-frame', '探针未启用严格逐帧采样');
+      if (session) window.validateWindow?.(sampler.window);
+      const checked = (sample) => {
+        const capturedAt = sampleTime(sample, sampler);
+        check(Number.isFinite(capturedAt), '探针采样时间无效');
+        if (sample.window) window.validateWindow?.(sample.window);
+        return { capturedAt, state: validateState(sampleState(sample), allowScreen) };
+      };
+      const initial = sampler.initial ? checked(sampler.initial) : undefined;
+      const before = initial?.state ?? (await state(allowScreen));
+      const startMs = initial ? Math.round(initial.capturedAt - startedAt) : ms();
+      check(startMs >= 0, '采样时间早于录制起点');
       const screens = [];
       const rates = [];
+      let missed = 0;
       let lastRate = -Infinity;
-      const append = ({ player: p, screen, fps: gameFps }) => {
-        const elapsed = ms() - startMs;
+      const append = ({ player: p, screen, fps: gameFps }, elapsed) => {
+        check(!history.length || elapsed > history.at(-1)[0], '采样时间重复或倒退');
         if (video && elapsed - lastRate >= 500) {
           rates.push(gameFps);
           lastRate = elapsed;
         }
         const current = screen ?? null;
-        if (!screens.length || screens.at(-1)[1] !== current) screens.push([ms() - startMs, current]);
+        if (!screens.length || screens.at(-1)[1] !== current) screens.push([elapsed, current]);
         const values = [p.x, p.y, p.z, p.vx, p.vy, p.vz];
         check(values.every(Number.isFinite) && typeof p.onGround === 'boolean', '缺少客户端位置、速度或着地读数');
-        history.push([ms() - startMs, ...values.map((n) => +n.toFixed(5)), Number(p.onGround)]);
+        history.push([elapsed, ...values.map((n) => +n.toFixed(5)), Number(p.onGround)]);
       };
-      append(before);
+      append(before, 0);
+      const consume = (sample) => {
+        const current = checked(sample);
+        append(current.state, Math.round(current.capturedAt - (initial?.capturedAt ?? current.capturedAt)));
+      };
+      const consumeBatch = (batch) => {
+        for (const sample of batch.samples) consume(sample);
+        missed += batch.missed;
+      };
       const cancel = new AbortController();
       let inputMs, inputError;
       const act = (async () => {
@@ -296,23 +348,26 @@ export async function record(bot, config, scenario) {
             await focused();
             targetScreen = (await state(allowScreen)).screen;
             check(targetScreen, '界面已关闭，停止移动鼠标');
-            await glide(step, await geometry(), targetScreen, cancel.signal, startMs, cues);
+            await glide(step, await window.geometry(), targetScreen, cancel.signal, startMs, cues);
           } else {
-            let click;
-            if (/^\+mouse[1-5]$/.test(step)) {
+            let click, screen;
+            const down = step[0] === '+';
+            if (down) {
               await focused();
-              const screen = (await state(allowScreen)).screen;
+              screen = (await state(allowScreen)).screen;
+            }
+            if (/^\+mouse[1-5]$/.test(step)) {
               if (targetScreen) check(screen === targetScreen, '目标界面变化，停止点击');
               // 游戏内鼠标锁在准星，窗口坐标不能表示武器命中点。只在有界面时画光标。
               const button = Number(step.at(-1));
               click = screen
-                ? { ...(await pointer(await geometry())), button }
+                ? { ...(await pointer(await window.geometry())), button }
                 : { text: ['左键', '中键', '右键', '滚轮上', '滚轮下'][button - 1] };
             }
-            if (step[0] === '+') await focused();
+            if (down) await focused();
             if (cancel.signal.aborted) return;
             const atMs = ms() - startMs;
-            await send(step[0] === '+', step.slice(1));
+            await send(down, step.slice(1), screen);
             if (click) cues.push({ atMs, ...click });
             events.push([ms() - startMs, step]);
           }
@@ -322,19 +377,41 @@ export async function record(bot, config, scenario) {
         inputError = e;
       });
       try {
+        // Windows validates each buffered window. X11 must still check OS focus on every poll.
+        const period = session && window.validateWindow ? Math.min(80, sampleMs * 2) : sampleMs;
+        let due = period;
         do {
-          await sleep(sampleMs);
+          const elapsed = ms() - startMs;
+          const wait =
+            session && inputMs !== undefined ? Math.min(due - elapsed, Math.max(15, inputMs + settleMs - elapsed)) : due - elapsed;
+          await sleep(Math.max(0, wait));
           if (inputError) throw inputError;
-          await focused();
-          append(await state(allowScreen));
+          ensureLive();
+          if (!window.validateWindow || sampler.kind === 'legacy') await focused();
+          if (session) {
+            consumeBatch(await bot.drainVisualSampling(session));
+            check(ms() - startMs - history.at(-1)[0] < Math.max(2000, sampleMs * 3), '游戏帧采样超时');
+          } else if (sampler.initial) {
+            consume(await bot.visualSnapshot());
+          } else {
+            append(await state(allowScreen), ms() - startMs);
+          }
           if (!video && images.length === 1 && shotMs !== undefined && ms() - startMs >= shotMs) await snap('during');
-        } while (inputMs === undefined || ms() - startMs < inputMs + settleMs);
+          const next = nextSample(due, ms() - startMs, period);
+          if (!session) missed += next.missed;
+          due = next.due;
+        } while (inputMs === undefined || history.at(-1)[0] < inputMs + settleMs);
+        if (session) {
+          const tail = await bot.stopVisualSampling(session);
+          session = undefined;
+          consumeBatch(tail);
+        }
       } finally {
         cancel.abort();
         await act;
         await release();
       }
-      const endMs = ms();
+      const endMs = Math.max(ms(), startMs + history.at(-1)[0]);
       if (!video) {
         check(shotMs === undefined || images.length === 2, '目标截图时间超出本段观察窗口');
         await snap('after');
@@ -356,6 +433,7 @@ export async function record(bot, config, scenario) {
         cues,
         screens,
         history,
+        sampling: { mode: sampler.kind, missed },
         fps: before.fps,
         gameFps: video ? summarize(rates, target) : undefined,
         mode: before.player.gameMode,
@@ -375,28 +453,27 @@ export async function record(bot, config, scenario) {
       return row;
     } finally {
       running = false;
+      if (session) await bot.stopVisualSampling(session).catch((error) => console.warn('清理采样会话', error.message));
     }
   }
   let ok = false;
   try {
     if (video) {
       const status = await bot.startRecording({
-        backend: 'x11grab',
-        windowId,
+        ...window.videoOptions,
         output: join(dir, 'raw.mp4'),
         fps,
         crf,
         preset: quality.backend === 'software' ? 'ultrafast' : undefined,
-        cursor: config.cursor ?? true,
       });
       recording = true;
-      check(!status.region.fullScreen && Number(status.region.windowId) === Number(windowId), '窗口与预期不符');
-      region = status.region;
-      journal.startedAt = new Date(status.startedAt).toISOString();
-      origin = clock() - (Date.now() - status.startedAt);
+      startedAt = await window.videoStart(status);
+      journal.startedAt = new Date(startedAt).toISOString();
+      origin = clock() - (Date.now() - startedAt);
     } else {
       origin = clock();
-      journal.startedAt = new Date().toISOString();
+      startedAt = Date.now();
+      journal.startedAt = new Date(startedAt).toISOString();
     }
     await sleep(350);
     await scenario({ trial, gap });

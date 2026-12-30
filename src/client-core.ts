@@ -476,7 +476,7 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
   }
 
   private async poll(run: GameRun): Promise<void> {
-    if (run !== this.current || !run.probe.connected) return;
+    if (run !== this.current || run.pollingSuspended || !run.probe.connected) return;
     let state: GameState;
     try {
       state = await run.probe.request<GameState>('state', {}, 10_000);
@@ -516,6 +516,34 @@ export abstract class ClientCore extends EventEmitter<ClientEvents> {
       case 'loading':
         break;
     }
+  }
+
+  protected suspendStatePolling(): void {
+    this.current?.suspendPoll();
+  }
+
+  protected resumeStatePolling(): void {
+    this.current?.resumePoll();
+  }
+
+  protected acceptSampleState(state: GameState): void {
+    const previous = this.lastState;
+    const merged: GameState = previous
+      ? {
+          ...previous,
+          ...state,
+          player:
+            state.player === undefined
+              ? undefined
+              : {
+                  ...previous.player,
+                  ...state.player,
+                },
+        }
+      : state;
+    this.lastState = merged;
+    this.recordGraphics(merged.graphics);
+    if (JSON.stringify(previous) !== JSON.stringify(merged)) this.emit('state', merged);
   }
 
   /** Forge/NeoForge stay on an error screen when mods fail to load; relaunching would not help. */

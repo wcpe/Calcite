@@ -370,6 +370,7 @@ final class FramebufferRecorder implements Ops.Module {
         private int pendingRealtimeDrops;
 
         // Counters (read across threads).
+        private volatile long firstFrameAt;
         private final AtomicInteger capturedFrames = new AtomicInteger();
         private final AtomicInteger writtenFrames = new AtomicInteger();
         private final AtomicInteger droppedFrames = new AtomicInteger();
@@ -497,8 +498,10 @@ final class FramebufferRecorder implements Ops.Module {
                 }
             }
 
+            long sampleAt = firstFrameAt == 0 ? System.currentTimeMillis() : 0;
             try {
                 captureFrameOnRenderThread(repeat);
+                if (sampleAt != 0) firstFrameAt = sampleAt;
             } catch (Throwable t) {
                 failSession("OpenGL capture failed: " + t.getMessage());
                 cleanupGlOnRenderThread();
@@ -1004,6 +1007,7 @@ final class FramebufferRecorder implements Ops.Module {
         Map<String, Object> statusMap() {
             Map<String, Object> m = summaryMap();
             m.put("active", !done);
+            if (firstFrameAt != 0) m.put("firstFrameAt", firstFrameAt);
             m.put("armed", armed);
             m.put("finished", done);
             return m;

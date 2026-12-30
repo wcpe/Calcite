@@ -467,6 +467,52 @@ export interface ContainerInfo {
   furnace?: { lit: boolean; progress?: number; fuel?: number };
 }
 
+/** Logical pixels for input, physical pixels for recording. */
+export interface VisualWindow {
+  id: string;
+  title?: string;
+  width: number;
+  height: number;
+  framebufferWidth: number;
+  framebufferHeight: number;
+  x: number;
+  y: number;
+}
+
+/** Window and state read in the same game-thread task. */
+export interface VisualSnapshot {
+  /** Probe capture time, in Unix milliseconds on a monotonic timeline. */
+  capturedAt: number;
+  frameIndex: number;
+  window: VisualWindow;
+  state: GameState;
+}
+
+/** Compact state recorded by the JVM frame sampler. The timestamp is relative to the session origin. */
+export interface VisualSample {
+  capturedAtUs: number;
+  frameIndex: number;
+  screen?: string | null;
+  loading?: boolean;
+  inGame: boolean;
+  fps?: number;
+  player?: Pick<PlayerState, 'name' | 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'vx' | 'vy' | 'vz' | 'onGround' | 'gameMode' | 'dimension'>;
+}
+
+export interface VisualSamplingStart {
+  session: string;
+  mode: 'periodic' | 'every-frame';
+  timeOriginMs: number;
+  window: VisualWindow;
+  initial: VisualSample;
+}
+
+export interface VisualSampleBatch {
+  samples: VisualSample[];
+  /** Scheduled instants skipped between rendered frames since the last drain. */
+  missed: number;
+}
+
 export interface GameState {
   ready: boolean;
   headless: boolean;
