@@ -48,6 +48,11 @@ import {
   type Surroundings,
   type TaskStatus,
   type TransferResult,
+  type VisualSampleBatch,
+  type VisualSamplingStart,
+  type VisualSample,
+  type VisualSnapshot,
+  type VisualWindow,
   type WalkOptions,
   type WalkResult,
 } from './types.js';
@@ -276,6 +281,90 @@ export class Client extends ClientCore {
     guiScaledHeight?: number;
   }> {
     return this.requireProbe().request('gui', {});
+  }
+
+  /** The probe's own window. Logical pixels are used for input, framebuffer pixels for recording. */
+  async visualWindow(title = false): Promise<VisualWindow> {
+    return this.requireProbe().request('visual.window', { title });
+  }
+
+  /** Read the window and game state together, without sending input. */
+  async visualSnapshot(): Promise<VisualSnapshot> {
+    return this.requireProbe().request('visual.snapshot');
+  }
+
+  /** Capture an initial snapshot and start sampling rendered frames. Drain regularly, then stop in finally. */
+  async startVisualSampling(sampleMs = 40, mode: VisualSamplingStart['mode'] = 'periodic'): Promise<VisualSamplingStart> {
+    const probe = this.requireProbe();
+    const result = await probe.request<VisualSamplingStart>('visual.sampling.start', {
+      sampleMs,
+      everyFrame: mode === 'every-frame',
+    });
+    this.acceptSampleState(probe, result.session, this.sampleToState(result.initial), true);
+    return result;
+  }
+
+  /** Detach the current batch without scheduling another game task. */
+  async drainVisualSampling(session: string): Promise<VisualSampleBatch> {
+    return this.takeVisualSamples(session, false);
+  }
+
+  /** Unregister the frame hook and return all remaining samples. */
+  async stopVisualSampling(session: string): Promise<VisualSampleBatch> {
+    return this.takeVisualSamples(session, true);
+  }
+
+  private async takeVisualSamples(session: string, stop: boolean): Promise<VisualSampleBatch> {
+    const probe = this.requireProbe();
+    try {
+      const batch = await probe.request<VisualSampleBatch>(stop ? 'visual.sampling.stop' : 'visual.sampling.drain', { session });
+      // A fast return to the title screen must not hide a disconnect earlier in the same batch.
+      const latest = batch.samples.find((sample) => sample.screen === 'DisconnectedScreen') ?? batch.samples.at(-1);
+      if (latest) this.acceptSampleState(probe, session, this.sampleToState(latest));
+      if (stop) this.endVisualSession(probe, session);
+      return batch;
+    } catch (error) {
+      this.endVisualSession(probe, session);
+      throw error;
+    }
+  }
+
+  private sampleToState(sample: VisualSample): GameState {
+    return {
+      ready: true,
+      headless: false,
+      inGame: sample.inGame,
+      loading: sample.loading,
+      screen: sample.screen,
+      disconnectReason: sample.disconnectReason,
+      fps: sample.fps,
+      player: sample.player,
+    };
+  }
+
+  /** Send one edge to the game's handlers. The probe checks the target again on the game thread. */
+  async visualInput(
+    event: { id: string; width: number; height: number; screen: string } & (
+      | { kind: 'move'; x: number; y: number }
+      | { kind: 'button'; button: number; down: boolean; mods: number }
+      | { kind: 'key'; code: number; down: boolean; mods: number }
+    ),
+  ): Promise<void> {
+    await this.requireProbe().request('visual.input', { ...event });
+  }
+
+  /** Wall-clock anchor of the first actual framebuffer sample, after FFmpeg connects. */
+  async firstFramebufferFrame(): Promise<number> {
+    const deadline = Date.now() + 10_000;
+    do {
+      const status = await this.requireProbe().request<{ active: boolean; firstFrameAt?: number; error?: string }>('record.status');
+      if (!status.active || status.error || !this.recording()) {
+        throw new CalciteError('record_failed', status.error ?? 'Framebuffer recorder stopped before the first frame');
+      }
+      if (status.firstFrameAt) return status.firstFrameAt;
+      await sleep(25);
+    } while (Date.now() < deadline);
+    throw new CalciteError('record_failed', 'Timed out waiting for the first framebuffer sample');
   }
 
   /**

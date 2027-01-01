@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import {
   VideoRecorder,
@@ -167,11 +168,16 @@ test('VideoRecorder restores render state when ffmpeg exits immediately with an 
     setRender: async (enabled) => renderCalls.push(enabled),
     findBinary: () => '/usr/bin/ffmpeg',
     detectRegion: async () => ({ x: 0, y: 0, width: 640, height: 480, fullScreen: true }),
-    spawnProcess: (_cmd, _args, env) =>
-      spawn(process.execPath, ['-e', 'process.stderr.write("cannot open display"); process.exit(1);'], {
-        env,
-        stdio: ['pipe', 'ignore', 'pipe'],
-      }),
+    spawnProcess: () => {
+      // Model an immediate failure without timing a second Node startup against the recorder's 200 ms check.
+      const child = new EventEmitter();
+      child.stderr = new PassThrough();
+      queueMicrotask(() => {
+        child.stderr.end('cannot open display');
+        child.emit('exit', 1);
+      });
+      return child;
+    },
   });
 
   await assert.rejects(recorder.start({ output: join(dir, 'bad.mp4'), warmupMs: 0 }), (err) => {
@@ -526,7 +532,7 @@ test('VideoRecorder rejects failed/short fixed clips, serializes concurrent star
   // 3) Unexpected ffmpeg exit followed by a new start+stop still restores original render=off.
   const renderCalls3 = [];
   let renderOff3 = true;
-  let spawnCount = 0;
+  let firstChild;
   const crashThenOk = new VideoRecorder({
     gameDir: dir,
     platform: 'linux',
@@ -540,14 +546,17 @@ test('VideoRecorder rejects failed/short fixed clips, serializes concurrent star
     findBinary: () => '/usr/bin/ffmpeg',
     detectRegion: async () => ({ x: 0, y: 0, width: 854, height: 480, fullScreen: false }),
     spawnProcess: (_cmd, args, env) => {
-      spawnCount++;
-      const script = spawnCount === 1 ? 'setTimeout(() => process.exit(1), 240);' : stayAlive;
-      return spawn(process.execPath, ['-e', script, '--', ...args], { env, stdio: ['pipe', 'ignore', 'pipe'] });
+      const script = firstChild ? stayAlive : "process.stdin.once('data', () => process.exit(1));";
+      const child = spawn(process.execPath, ['-e', script, '--', ...args], { env, stdio: ['pipe', 'ignore', 'pipe'] });
+      firstChild ??= child;
+      return child;
     },
     probeFile: async () => ({ width: 854, height: 480, fps: 30, frames: 30, durationMs: 1000, bytes: 512 }),
   });
   await crashThenOk.start({ output: join(dir, 'c1.mp4'), warmupMs: 0 });
-  await new Promise((r) => setTimeout(r, 320));
+  const failed = once(firstChild, 'exit', { signal: AbortSignal.timeout(5000) });
+  firstChild.stdin.end('crash');
+  assert.equal((await failed)[0], 1);
   assert.equal(crashThenOk.status(), null);
   await crashThenOk.start({ output: join(dir, 'c2.mp4'), warmupMs: 0 });
   await crashThenOk.stop();

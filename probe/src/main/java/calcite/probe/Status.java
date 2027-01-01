@@ -70,38 +70,85 @@ final class Status implements Ops.Module {
             out.put("inGame", false);
             return out;
         }
-        return game.readOnGameThread(() -> {
-            Map<String, Object> s = new LinkedHashMap<String, Object>();
-            s.put("ready", true);
-            s.put("headless", game.headless());
-            Object level = game.optGet(mc, "level");
-            Object player = game.optGet(mc, "player");
-            s.put("inGame", level != null && player != null);
-            s.put("loading", game.optGet(mc, "overlay") != null);
-            Object screen = game.screen(mc);
-            s.put("screen", screen == null ? null : ref.simpleNamed(screen.getClass()));
-            if (screen != null && "DisconnectedScreen".equals(ref.simpleNamed(screen.getClass()))) {
-                s.put("disconnectReason", disconnectReason(screen));
+        return game.readOnGameThread(() -> stateOnGameThread(mc), Game.TIMEOUT_MS);
+    }
+
+    /** Also used by visual snapshots already running on the render thread. */
+    Map<String, Object> stateOnGameThread(Object mc) {
+        Map<String, Object> s = new LinkedHashMap<String, Object>();
+        s.put("ready", true);
+        s.put("headless", game.headless());
+        Object level = game.optGet(mc, "level");
+        Object player = game.optGet(mc, "player");
+        s.put("inGame", level != null && player != null);
+        s.put("loading", game.optGet(mc, "overlay") != null);
+        Object screen = game.screen(mc);
+        s.put("screen", screen == null ? null : ref.simpleNamed(screen.getClass()));
+        if (screen != null && "DisconnectedScreen".equals(ref.simpleNamed(screen.getClass()))) {
+            s.put("disconnectReason", disconnectReason(screen));
+        }
+        Object fps = game.optGet(mc, "fps");
+        if (fps instanceof Number) {
+            s.put("fps", ((Number) fps).intValue());
+        }
+        Object noRender = game.optGet(mc, "noRender");
+        if (noRender instanceof Boolean) {
+            s.put("noRender", noRender);
+        }
+        if (!game.headless()) {
+            Map<String, Object> graphics = graphics(mc);
+            if (graphics != null) {
+                s.put("graphics", graphics);
             }
-            Object fps = game.optGet(mc, "fps");
-            if (fps instanceof Number) {
-                s.put("fps", ((Number) fps).intValue());
+        }
+        if (player != null) {
+            s.put("player", player(mc, player, level));
+        }
+        return s;
+    }
+
+    /** Small state shape for frame-rate sampling. Keep expensive diagnostic fields out of the render hook. */
+    Map<String, Object> visualStateOnGameThread(Object mc) {
+        Map<String, Object> s = new LinkedHashMap<String, Object>();
+        s.put("ready", true);
+        s.put("headless", game.headless());
+        Object level = game.optGet(mc, "level");
+        Object player = game.optGet(mc, "player");
+        s.put("inGame", level != null && player != null);
+        s.put("loading", game.optGet(mc, "overlay") != null);
+        Object screen = game.screen(mc);
+        s.put("screen", screen == null ? null : ref.simpleNamed(screen.getClass()));
+        if ("DisconnectedScreen".equals(s.get("screen"))) s.put("disconnectReason", disconnectReason(screen));
+        Object fps = game.optGet(mc, "fps");
+        if (fps instanceof Number) {
+            s.put("fps", ((Number) fps).intValue());
+        }
+        if (player != null) {
+            Map<String, Object> p = new LinkedHashMap<String, Object>();
+            p.put("name", game.text(game.optCall(player, "getName")));
+            double[] pos = game.position(player);
+            if (pos != null) {
+                p.put("x", pos[0]);
+                p.put("y", pos[1]);
+                p.put("z", pos[2]);
             }
-            Object noRender = game.optGet(mc, "noRender");
-            if (noRender instanceof Boolean) {
-                s.put("noRender", noRender);
+            p.put("yaw", game.yaw(player));
+            p.put("pitch", game.pitch(player));
+            double[] velocity = game.velocity(player);
+            if (velocity != null) {
+                p.put("vx", velocity[0]);
+                p.put("vy", velocity[1]);
+                p.put("vz", velocity[2]);
             }
-            if (!game.headless()) {
-                Map<String, Object> graphics = graphics(mc);
-                if (graphics != null) {
-                    s.put("graphics", graphics);
-                }
+            p.put("onGround", game.onGround(player));
+            Object mode = game.optCall(game.optCall(game.optGet(mc, "gameMode"), "getPlayerMode"), "getName");
+            if (mode != null) {
+                p.put("gameMode", mode.toString());
             }
-            if (player != null) {
-                s.put("player", player(mc, player, level));
-            }
-            return s;
-        }, Game.TIMEOUT_MS);
+            p.put("dimension", game.dimension(level));
+            s.put("player", p);
+        }
+        return s;
     }
 
     /** Cached graphics info once read on the render thread, or null if not yet available. */

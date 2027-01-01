@@ -15,8 +15,8 @@ export type GameStage = 'mod_error' | 'playing' | 'title' | 'disconnected' | 'lo
 export function gameStage(state: GameState): GameStage {
   const screen = state.screen ?? '';
   if (MOD_ERROR_SCREEN.test(screen)) return 'mod_error';
+  if (screen === 'DisconnectedScreen') return 'disconnected';
   if (state.inGame && !state.loading && !LOADING_SCREEN.test(screen)) return 'playing';
   if (screen === 'TitleScreen' && !state.loading) return 'title';
-  if (screen === 'DisconnectedScreen') return 'disconnected';
   return 'loading';
 }

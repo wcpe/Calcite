@@ -66,7 +66,7 @@ Calcite 用于以编程方式驱动**真实的 Minecraft Java 版客户端**。�
 | Linux 截图（软件渲染） | `xvfb`、`libgl1-mesa-dri`；Minecraft 26.x 另需 `libegl1`、`libegl-mesa0` |
 | Linux GPU 加速（可选） | 上述依赖 + `VirtualGL 3.1.5+`（`vglrun`）+ 对应显卡的 EGL 驱动，用户需对 `/dev/dri/renderD*` 有读写权限（`render`/`video` 组） |
 | 视频录制（可选） | `ffmpeg`（macOS 上优先使用 VideoToolbox 硬件编码，推荐 `brew install ffmpeg`） |
-| X11 键鼠注入（仅 Linux 可选） | `xdotool`（用于可视化验收及 `focus_window` / `mouse_*` / `key_press`；macOS / Windows 暂不支持，直接人工操作窗口） |
+| X11 键鼠注入（仅 Linux 可选） | `xdotool`（用于 Linux 自动采集及 `focus_window` / `mouse_*` / `key_press`）。Windows 的 `visual record` 使用游戏内输入，无需 X11。 |
 
 Debian / Ubuntu 安装基础显示依赖：
 
@@ -142,6 +142,14 @@ calcite visual render review.yaml --out preview
 录制默认 30 FPS、CRF 18。动作测试可在 YAML 设置 `minGameFps: 24`，录制前实测不足则停止。低帧时检查 `run.json` 中的 `quality` 和各段 `gameFps`。新版本 `visual render --card` 保留原片和源帧率，容量不足时按步骤拆分预览。按 `cards.json` 的 `host` 或 `inline` 数组顺序使用生成的卡片，完整时间轴见 `index.html`。无需自行转码。
 
 需要真机采集时，按 [录制说明](skills/calcite-visual-acceptance/references/recording.md) 确认实例空闲且允许创建测试存档。示例仅观察，按需编排 `trials`、`steps` 和 `checks`。支持 `screenshots`、`video`、`both`。
+
+Windows 下，`visual check` 和 `visual record` 使用后台游戏实例和帧缓冲。将计划中的 `player` 改为已用 `calcite login` 登录的角色名。自有隔离测试环境可显式设置 `offlineRender: true` 使用项目的离线测试模式。录屏需在 PATH 中提供 `ffmpeg.exe` 和 `ffprobe.exe`，仅截图无需安装视频工具。输入 `begin` 后按计划执行，完成并核对后输入 `done`。鼠标和按键只交给该游戏实例，系统光标不会被录制。Linux 仍使用专用 Xvfb。
+
+计划中的 `sampleMs` 指定状态采样周期，默认 40 毫秒。默认 `sampling: auto` 让 JVM 在渲染帧回调中收集窗口和游戏状态，由控制端分批取回。缺少帧钩子时退到单次游戏线程快照，旧探针缺少快照接口时兼容原有分开读取。可用 `sampling: frame`、`sampling: every-frame` 或 `sampling: snapshot` 指定一种方式。`every-frame` 会记录每个实际渲染帧，`sampleMs` 只控制控制端批量回收节奏。缺少所需能力会报错。`run.json` 的 `trials[].sampling` 记录实际方式和错过的周期数。低帧率下不会补造状态，按键和点击前仍实时核对目标。
+
+使用 Node SDK 时，`await client.visualSnapshot()` 一次读取窗口、状态、帧序号和采集时间。持续采样可调用 `startVisualSampling(40)`，保存返回的 `initial`、`window`、`timeOriginMs` 和 `session`，定期用 `drainVisualSampling(session)` 取走数据。批量样本使用相对会话起点的 `capturedAtUs`、帧序号和轻量玩家状态，窗口尺寸只在会话开始返回，变化会由探针直接报错。最后在 `finally` 内调用 `stopVisualSampling(session)` 并处理末批数据。每批返回 `samples` 和 `missed`。采样期间客户端会暂停重复的后台完整状态轮询，并用最新批次状态更新 `Client.status().game`。每个客户端同时允许一个采样会话，缓冲超过 256 个样本时报错，断开连接或 30 秒未取数会释放会话。
+
+连续 1 秒没有收到新样本时，客户端恢复后台状态检查。采样批次包含断线界面时，客户端会按原有重连设置处理。逐帧轨迹的 `history` 时间列仍以毫秒为单位，保留到微秒的小数部分，读取时请勿先取整。
 
 ```bash
 calcite skills read calcite-visual-acceptance/assets/singleplayer.yaml > plan.yaml

@@ -21,6 +21,8 @@ export class GameRun {
   /** The HeadlessMC process, once spawned. */
   hmc: HmcRun | null = null;
   private poller: NodeJS.Timeout | undefined;
+  private sampler?: string;
+  private pollAfter = 0;
 
   private constructor(
     readonly probe: ProbeServer,
@@ -47,7 +49,30 @@ export class GameRun {
 
   /** Runs {@code task} every {@code intervalMs} until disposed; later calls keep the first poller. */
   poll(task: () => void, intervalMs: number): void {
-    this.poller ??= setInterval(task, intervalMs);
+    this.poller ??= setInterval(() => {
+      if (!this.pollingSuspended) task();
+    }, intervalMs);
+  }
+
+  /** A session replaces any expired probe session. Empty batches do not extend the pause. */
+  startSampling(session: string): void {
+    this.sampler = session;
+    this.sampleReceived(session);
+  }
+
+  sampleReceived(session: string): boolean {
+    if (this.sampler !== session) return false;
+    // Resume ordinary health checks if rendering stalls or the controller stops draining.
+    this.pollAfter = performance.now() + 1000;
+    return true;
+  }
+
+  stopSampling(session?: string): void {
+    if (session === undefined || this.sampler === session) this.sampler = undefined;
+  }
+
+  get pollingSuspended(): boolean {
+    return this.sampler !== undefined && performance.now() < this.pollAfter;
   }
 
   async dispose(): Promise<void> {

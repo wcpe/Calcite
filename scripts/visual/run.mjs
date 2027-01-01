@@ -8,10 +8,12 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isOfflineUsername } from '../../dist/types.js';
-import { evidenceMode, record, validateTrial } from './capture.mjs';
+import { evidenceMode, record, samplingMode, validateTrial } from './capture.mjs';
 import { parsePlan } from './plan.mjs';
 import { serverLog } from './server-log.mjs';
 import { defaults } from './quality.mjs';
+import { windowsOptions, windowsTarget } from './windows.mjs';
+import { x11Target } from './x11.mjs';
 
 async function sha(file) {
   const hash = createHash('sha256');
@@ -81,14 +83,23 @@ async function main() {
     mods[name] = await sha(path);
   }
   const evidence = evidenceMode(c.evidence);
-  const tools = [
-    ['which', 'xdotool'],
-    ['which', 'Xvfb'],
-  ];
-  if (evidence !== 'screenshots') tools.push(['which', 'xwininfo'], ['ffmpeg', '-version'], ['ffprobe', '-version']);
+  const sampling = samplingMode(c.sampling);
+  const windows = process.platform === 'win32';
+  if (!windows && process.platform !== 'linux') throw Error('自动采集需要 Windows 或 Linux X11');
+  const launch = windows ? windowsOptions(c) : { account: { type: 'offline', username: c.player }, background: false };
+  const tools = windows
+    ? []
+    : [
+        ['which', 'xdotool'],
+        ['which', 'Xvfb'],
+      ];
+  if (evidence !== 'screenshots') {
+    if (!windows) tools.push(['which', 'xwininfo']);
+    tools.push(['ffmpeg', '-version'], ['ffprobe', '-version']);
+  }
   for (const [bin, arg] of tools) {
     try {
-      execFileSync(bin, [arg], { stdio: 'ignore' });
+      execFileSync(bin, [arg], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
     } catch {
       throw Error('缺少采集依赖或无法运行 ' + (bin === 'which' ? arg : bin));
     }
@@ -96,18 +107,22 @@ async function main() {
   console.log(
     JSON.stringify({
       local,
+      backend: windows ? 'framebuffer' : 'x11',
+      account: launch.account.type,
       trials: ids.size,
       evidence,
+      sampling,
       modCount: Object.keys(mods).length,
       recording:
         evidence === 'screenshots' ? undefined : { fps: c.fps ?? defaults.fps, crf: c.crf ?? defaults.crf, minGameFps: c.minGameFps },
     }),
   );
   if (flag === '--check') return;
-  // Always allocate a private Xvfb, even if the caller is already using a display.
-  delete process.env.CALCITE_DISPLAY_KIND;
-  // 未实测最合适的 llvmpipe 并行度时，保留 Mesa 或环境原有的调度策略。
-  if (c.softwareThreads) process.env.LP_NUM_THREADS = String(c.softwareThreads);
+  if (!windows) {
+    // Always allocate a private Xvfb, even if the caller is already using a display.
+    delete process.env.CALCITE_DISPLAY_KIND;
+    if (c.softwareThreads) process.env.LP_NUM_THREADS = String(c.softwareThreads);
+  }
   const { Client } = await import(pathToFileURL(resolve(sdk)));
   const bot = new Client({
     name: c.instance,
@@ -115,12 +130,9 @@ async function main() {
     loader: c.loader,
     server: c.server,
     world: c.world,
-    account: { type: 'offline', username: c.player },
+    ...launch,
     mods: c.mods,
     render: 'always',
-    memory: c.memory,
-    // X11 input needs a mapped window inside that display. Background mode hides GLFW.
-    background: false,
     reconnect: false,
     language: c.language ?? 'zh_cn',
     renderDistance: c.renderDistance ?? 3,
@@ -148,37 +160,14 @@ async function main() {
       );
     }
   }
-  let display;
-  const xdo = (...args) =>
-    execFileSync('xdotool', args, { encoding: 'utf8', timeout: 2000, env: { ...process.env, DISPLAY: display } }).trim();
   let joined = false;
   try {
-    display = (await bot.start()).display;
+    await bot.start();
     joined = true;
-    if (!/^:\d+(\.0)?$/.test(display)) throw Error('未获得专用 X11 显示器');
-    await bot.focusWindow();
-    for (const [name, hash] of Object.entries(mods))
-      if (hash !== (await sha(join(bot.gameDir, 'mods', name)))) throw Error('实例中的模组哈希不一致 ' + name);
-    const windowId = xdo('getwindowfocus');
-    const title = xdo('getwindowname', windowId);
-    const size = () => {
-      const box = xdo('getwindowgeometry', '--shell', windowId);
-      return ['WIDTH', 'HEIGHT'].map((k) => Number(box.match(new RegExp('^' + k + '=(\\d+)$', 'm'))?.[1]));
-    };
-    const resize = (w, h) => {
-      const [width, height] = size();
-      if (w === width && h === height) return false;
-      xdo('windowsize', '--sync', windowId, String(w), String(h));
-      const [actualW, actualH] = size();
-      if (w !== actualW || h !== actualH) throw Error('窗口尺寸与请求不符');
-      console.log('采集窗口', w, h);
-      return true;
-    };
-    if (c.windowSize) resize(...c.windowSize);
-    console.log(JSON.stringify({ display, windowId, title }));
+    const target = await (windows ? windowsTarget(bot, c) : x11Target(bot, c));
+    console.log(JSON.stringify(target.description));
     await gate('begin', '请核实目标世界和资源包，记录原始状态，准备并确认目标模式与窗口');
-    if (!title || xdo('getwindowname', windowId) !== (c.windowTitle ?? title) || xdo('getwindowfocus') !== windowId)
-      throw Error('实际窗口标题或焦点不匹配');
+    await target.verify();
     const state = await bot.state();
     if (state.player?.name !== c.player || state.player.gameMode !== c.mode) throw Error('玩家或模式不匹配');
     if (c.resourcePack) {
@@ -215,30 +204,20 @@ async function main() {
       bot,
       {
         dir: c.out,
-        display,
+        target,
         player: c.player,
         title: c.title,
         subtitle: c.subtitle,
         summary: c.summary,
         mode: c.mode,
-        resize:
-          !c.windowSize && bot.status().gpu?.backend === 'software' && !c.trials.some((t) => t.allowScreen)
-            ? () => {
-                const [w, h] = size();
-                const height = Math.round((854 * h) / w / 2) * 2;
-                if (w <= 960 || height < 360 || height > 720) return false;
-                return resize(854, height);
-              }
-            : undefined,
         evidence,
         allowScreen: c.trials?.[0]?.allowScreen === true,
         fps: c.fps,
         minGameFps: c.minGameFps,
         crf: c.crf,
-        cursor: c.cursor ?? !c.trials.some((row) => row.steps.some((step) => step.move || String(step).startsWith('+mouse'))),
         sampleMs: c.sampleMs,
+        sampling,
         metadata,
-        windowId,
         ...hooks,
       },
       scenario,

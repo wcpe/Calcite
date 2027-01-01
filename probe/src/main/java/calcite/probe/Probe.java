@@ -67,6 +67,7 @@ public final class Probe {
     private volatile Game game;
     private volatile Render render;
     private volatile Status status;
+    private volatile VisualSampling sampling;
     private volatile String initError;
     private Mappings mappings;
     private String names;
@@ -231,7 +232,14 @@ public final class Probe {
                 socket.connect(new InetSocketAddress("127.0.0.1", port), 5000);
                 socket.setTcpNoDelay(true);
                 lostSince = 0;
-                serve(socket);
+                try {
+                    serve(socket);
+                } finally {
+                    current = null;
+                    VisualSampling active = sampling;
+                    if (active != null) active.disconnect();
+                    socket.close();
+                }
             } catch (Throwable t) {
                 // controller not reachable
             }
@@ -308,9 +316,11 @@ public final class Probe {
         Actions actions = new Actions(g, ref, world, aim, controls);
         Render r = new Render(g, ref);
         FramebufferRecorder fbRecorder = new FramebufferRecorder(g, hooks, this::sendEvent);
+        VisualInput visual = new VisualInput(g, ref);
+        sampling = new VisualSampling(g, visual, status, hooks, System::nanoTime);
         Ops.Module[] modules = {
                 world, controls, status, actions, r,
-                new Gui(g, ref), fbRecorder,
+                new Gui(g, ref), visual, sampling, fbRecorder,
                 new Session(g, ref),
                 new Worlds(g, ref),
                 new Inventory(g, ref, menus),
@@ -341,6 +351,7 @@ public final class Probe {
             }
         }
         timer.scheduleAtFixedRate(guarded(() -> {
+            sampling.expire();
             r.enforceRender();
             watcher.poll();
         }), 250, 250, TimeUnit.MILLISECONDS);
@@ -383,8 +394,6 @@ public final class Probe {
             final String request = line;
             workers.submit(() -> handle(out, request));
         }
-        current = null;
-        socket.close();
     }
 
     private void sendEvent(String name, Object data) {
@@ -406,6 +415,7 @@ public final class Probe {
 
     @SuppressWarnings("unchecked")
     private void handle(OutputStream out, String line) {
+        if (current != out) return;
         useGameLoader();
         Object id = null;
         Map<String, Object> response = new LinkedHashMap<String, Object>();
