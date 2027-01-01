@@ -118,6 +118,7 @@ final class Status implements Ops.Module {
         s.put("loading", game.optGet(mc, "overlay") != null);
         Object screen = game.screen(mc);
         s.put("screen", screen == null ? null : ref.simpleNamed(screen.getClass()));
+        if ("DisconnectedScreen".equals(s.get("screen"))) s.put("disconnectReason", disconnectReason(screen));
         Object fps = game.optGet(mc, "fps");
         if (fps instanceof Number) {
             s.put("fps", ((Number) fps).intValue());

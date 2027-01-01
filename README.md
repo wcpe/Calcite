@@ -149,6 +149,8 @@ Windows 下，`visual check` 和 `visual record` 使用后台游戏实例和帧�
 
 使用 Node SDK 时，`await client.visualSnapshot()` 一次读取窗口、状态、帧序号和采集时间。持续采样可调用 `startVisualSampling(40)`，保存返回的 `initial`、`window`、`timeOriginMs` 和 `session`，定期用 `drainVisualSampling(session)` 取走数据。批量样本使用相对会话起点的 `capturedAtUs`、帧序号和轻量玩家状态，窗口尺寸只在会话开始返回，变化会由探针直接报错。最后在 `finally` 内调用 `stopVisualSampling(session)` 并处理末批数据。每批返回 `samples` 和 `missed`。采样期间客户端会暂停重复的后台完整状态轮询，并用最新批次状态更新 `Client.status().game`。每个客户端同时允许一个采样会话，缓冲超过 256 个样本时报错，断开连接或 30 秒未取数会释放会话。
 
+连续 1 秒没有收到新样本时，客户端恢复后台状态检查。采样批次包含断线界面时，客户端会按原有重连设置处理。逐帧轨迹的 `history` 时间列仍以毫秒为单位，保留到微秒的小数部分，读取时请勿先取整。
+
 ```bash
 calcite skills read calcite-visual-acceptance/assets/singleplayer.yaml > plan.yaml
 calcite visual check plan.yaml

@@ -11,6 +11,7 @@ test('gameStage', () => {
   assert.equal(gameStage({ inGame: false, loading: false, screen: 'TitleScreen' }), 'title');
   assert.equal(gameStage({ inGame: false, loading: true, screen: 'TitleScreen' }), 'loading');
   assert.equal(gameStage({ inGame: false, screen: 'DisconnectedScreen' }), 'disconnected');
+  assert.equal(gameStage({ ...world, screen: 'DisconnectedScreen' }), 'disconnected');
   assert.equal(gameStage({ inGame: false, screen: 'LoadingErrorScreen' }), 'mod_error');
 });
 

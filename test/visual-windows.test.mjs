@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { which } from '../dist/display.js';
 import { Client } from '../dist/client.js';
+import { GameRun } from '../dist/game-run.js';
 import { nextSample, record, samplingMode } from '../scripts/visual/capture.mjs';
 import { windowsOptions, windowsTarget } from '../scripts/visual/windows.mjs';
 import { tempDir } from './helpers.mjs';
@@ -50,6 +51,78 @@ test('visual sampling SDK uses separate snapshot, start, drain and stop requests
     ['visual.sampling.drain', { session: 'owner' }],
     ['visual.sampling.stop', { session: 'owner' }],
   ]);
+});
+
+function samplingClient() {
+  const client = new Client({ name: 'SampleTest', version: '1.20.1', reconnect: false });
+  let id = 0,
+    active,
+    polls = 0;
+  const playing = { inGame: true, loading: false, screen: null, player: { name: player } };
+  const probe = {
+    connected: true,
+    samples: [],
+    async request(op, args) {
+      if (op === 'state') {
+        polls++;
+        return { ...playing, ready: true, headless: false };
+      }
+      if (op === 'visual.sampling.start') {
+        active = String(++id);
+        return { session: active, initial: { ...playing, capturedAtUs: 0, frameIndex: 0 } };
+      }
+      if (args.session !== active) throw Object.assign(Error('expired'), { code: 'sampling_stopped' });
+      if (op === 'visual.sampling.stop') active = undefined;
+      return { samples: probe.samples.splice(0), missed: 0 };
+    },
+  };
+  const run = new GameRun(probe, '', null);
+  client.current = run;
+  client.phaseValue = 'in_game';
+  return { client, run, probe, expire: () => (active = undefined), polls: () => polls };
+}
+
+test('only the owning sampler can pause polling and expiration cannot strand it', async () => {
+  const { client, run, expire, polls } = samplingClient();
+  const first = await client.startVisualSampling();
+  expire();
+  await assert.rejects(client.drainVisualSampling(first.session), /expired/);
+  await client.poll(run);
+  assert.equal(polls(), 1);
+  const second = await client.startVisualSampling();
+  await assert.rejects(client.stopVisualSampling(first.session), /expired/);
+  await client.poll(run);
+  assert.equal(polls(), 1);
+  await client.stopVisualSampling(second.session);
+  await client.poll(run);
+  assert.equal(polls(), 2);
+});
+
+test('a stalled sampler resumes health checks even without another SDK call', async () => {
+  const { client, run, polls } = samplingClient();
+  const { session } = await client.startVisualSampling();
+  await client.poll(run);
+  assert.equal(polls(), 0);
+  await new Promise((resolve) => setTimeout(resolve, 1050));
+  await client.drainVisualSampling(session);
+  await client.poll(run);
+  assert.equal(polls(), 1);
+  await client.stopVisualSampling(session);
+});
+
+test('sampling a disconnect drives the client lifecycle and reconnect path once', async () => {
+  const { client, probe } = samplingClient();
+  let reconnects = 0;
+  client.maybeReconnect = async () => reconnects++;
+  const { session } = await client.startVisualSampling();
+  const disconnected = { inGame: false, screen: 'DisconnectedScreen', disconnectReason: 'test', capturedAtUs: 5000, frameIndex: 1 };
+  probe.samples.push(disconnected, { ...disconnected, screen: 'TitleScreen', capturedAtUs: 6000, frameIndex: 2 });
+  await client.drainVisualSampling(session);
+  assert.equal(client.phase, 'disconnected');
+  assert.equal(client.status().lastError, 'Disconnected: test');
+  probe.samples.push({ ...disconnected, capturedAtUs: 7000, frameIndex: 2 });
+  await client.stopVisualSampling(session);
+  assert.equal(reconnects, 1);
 });
 
 test('visual sampling skips missed deadlines without accumulating drift', () => {
@@ -120,6 +193,30 @@ test('frame sampling uses probe timestamps and validates the final stop batch', 
   assert.deepEqual(row.sampling, { mode: 'frame', missed: 1 });
   bot.stopVisualSampling = async () => ({ samples: [{ ...sample(161), window: { ...info, id: 'other' } }], missed: 0 });
   await assert.rejects(samplingTrial(t, bot, 'frame'), /窗口/);
+});
+
+test('every-frame keeps sub-millisecond samples across batches and rejects backwards time', async (t) => {
+  const { bot } = fixture();
+  const state = await bot.state();
+  const sample = (frameIndex, capturedAtUs) => ({ ...state, inGame: true, frameIndex, capturedAtUs });
+  bot.startVisualSampling = async () => ({
+    session: 'strict',
+    mode: 'every-frame',
+    window: info,
+    timeOriginMs: Date.now(),
+    initial: sample(1, 0),
+  });
+  // Leave room for the input task to finish before the 100 ms settling interval.
+  bot.drainVisualSampling = async () => ({ samples: [sample(2, 380), sample(3, 250125)], missed: 0 });
+  bot.stopVisualSampling = async () => ({ samples: [sample(4, 250126)], missed: 0 });
+  const row = await samplingTrial(t, bot, 'every-frame');
+  assert.deepEqual(
+    row.history.map((r) => r[0]),
+    [0, 0.38, 250.125, 250.126],
+  );
+  assert.ok(Number.isSafeInteger(row.endMs));
+  bot.stopVisualSampling = async () => ({ samples: [sample(4, 250124)], missed: 0 });
+  await assert.rejects(samplingTrial(t, bot, 'every-frame'), /倒退/);
 });
 
 test('auto only falls back on unavailable operations before starting a trial', async (t) => {

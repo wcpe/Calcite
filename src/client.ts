@@ -295,41 +295,38 @@ export class Client extends ClientCore {
 
   /** Capture an initial snapshot and start sampling rendered frames. Drain regularly, then stop in finally. */
   async startVisualSampling(sampleMs = 40, mode: VisualSamplingStart['mode'] = 'periodic'): Promise<VisualSamplingStart> {
-    this.suspendStatePolling();
-    try {
-      const result = await this.requireProbe().request<VisualSamplingStart>('visual.sampling.start', {
-        sampleMs,
-        everyFrame: mode === 'every-frame',
-      });
-      this.acceptSampleState(this.sampleToState(result.initial));
-      return result;
-    } catch (error) {
-      this.resumeStatePolling();
-      throw error;
-    }
+    const probe = this.requireProbe();
+    const result = await probe.request<VisualSamplingStart>('visual.sampling.start', {
+      sampleMs,
+      everyFrame: mode === 'every-frame',
+    });
+    this.acceptSampleState(probe, result.session, this.sampleToState(result.initial), true);
+    return result;
   }
 
   /** Detach the current batch without scheduling another game task. */
   async drainVisualSampling(session: string): Promise<VisualSampleBatch> {
-    const batch = await this.requireProbe().request<VisualSampleBatch>('visual.sampling.drain', { session });
-    this.acceptLatestSample(batch);
-    return batch;
+    return this.takeVisualSamples(session, false);
   }
 
   /** Unregister the frame hook and return all remaining samples. */
   async stopVisualSampling(session: string): Promise<VisualSampleBatch> {
-    try {
-      const batch = await this.requireProbe().request<VisualSampleBatch>('visual.sampling.stop', { session });
-      this.acceptLatestSample(batch);
-      return batch;
-    } finally {
-      this.resumeStatePolling();
-    }
+    return this.takeVisualSamples(session, true);
   }
 
-  private acceptLatestSample(batch: VisualSampleBatch): void {
-    const latest = batch.samples.at(-1);
-    if (latest) this.acceptSampleState(this.sampleToState(latest));
+  private async takeVisualSamples(session: string, stop: boolean): Promise<VisualSampleBatch> {
+    const probe = this.requireProbe();
+    try {
+      const batch = await probe.request<VisualSampleBatch>(stop ? 'visual.sampling.stop' : 'visual.sampling.drain', { session });
+      // A fast return to the title screen must not hide a disconnect earlier in the same batch.
+      const latest = batch.samples.find((sample) => sample.screen === 'DisconnectedScreen') ?? batch.samples.at(-1);
+      if (latest) this.acceptSampleState(probe, session, this.sampleToState(latest));
+      if (stop) this.endVisualSession(probe, session);
+      return batch;
+    } catch (error) {
+      this.endVisualSession(probe, session);
+      throw error;
+    }
   }
 
   private sampleToState(sample: VisualSample): GameState {
@@ -339,6 +336,7 @@ export class Client extends ClientCore {
       inGame: sample.inGame,
       loading: sample.loading,
       screen: sample.screen,
+      disconnectReason: sample.disconnectReason,
       fps: sample.fps,
       player: sample.player,
     };

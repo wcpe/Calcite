@@ -66,6 +66,20 @@ class VisualSamplingTest {
         return (Long) ((Map<?, ?>) sample).get("capturedAtUs");
     }
 
+    static final class DisconnectedScreen {
+        final String reason = "test disconnect";
+    }
+
+    @Test
+    void carriesTheDisconnectReasonInTheFinalBatch() throws Exception {
+        String id = (String) start(40, true).get("session");
+        mc.screen = new DisconnectedScreen();
+        frame(1, true);
+        Map<?, ?> sample = (Map<?, ?>) ((List<?>) take(id, true).get("samples")).get(0);
+        assertEquals("DisconnectedScreen", sample.get("screen"));
+        assertEquals("test disconnect", sample.get("disconnectReason"));
+    }
+
     @Test
     void snapshotWorksWithoutFrameHooksAndIncludesBothViews() throws Exception {
         enableFrames(false);

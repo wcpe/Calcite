@@ -492,6 +492,7 @@ export interface VisualSnapshot {
 export interface VisualSample {
   capturedAtUs: number;
   frameIndex: number;
+  disconnectReason?: string;
   screen?: string | null;
   loading?: boolean;
   inGame: boolean;

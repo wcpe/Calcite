@@ -130,6 +130,7 @@ final class VisualSampling implements Ops.Module {
         sample.put("frameIndex", frame);
         Map<String, Object> state = status.visualStateOnGameThread(game.requireMinecraft());
         sample.put("screen", state.get("screen"));
+        if (state.get("disconnectReason") != null) sample.put("disconnectReason", state.get("disconnectReason"));
         sample.put("loading", state.get("loading"));
         sample.put("inGame", state.get("inGame"));
         sample.put("fps", state.get("fps"));

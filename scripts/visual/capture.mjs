@@ -185,7 +185,7 @@ export async function record(bot, config, scenario) {
   function validateState(s, allowScreen) {
     ensureLive();
     const p = s.player;
-    check(p?.name === player && !s.loading && s.inGame !== false, '玩家已变更、断线或正在加载');
+    check(p?.name === player && !s.loading && s.inGame !== false && s.screen !== 'DisconnectedScreen', '玩家已变更、断线或正在加载');
     check(!mode || mode === p.gameMode, '游戏模式不匹配');
     check(!s.screen || allowScreen, '有界面遮挡，停止发送按键');
     dimension ??= p.dimension;
@@ -330,7 +330,11 @@ export async function record(bot, config, scenario) {
       append(before, 0);
       const consume = (sample) => {
         const current = checked(sample);
-        append(current.state, Math.round(current.capturedAt - (initial?.capturedAt ?? current.capturedAt)));
+        // Subtract relative microseconds before converting to ms. Two real frames may round to the same millisecond.
+        const elapsed = sampler.session
+          ? (sample.capturedAtUs - sampler.initial.capturedAtUs) / 1000
+          : current.capturedAt - initial.capturedAt;
+        append(current.state, elapsed);
       };
       const consumeBatch = (batch) => {
         for (const sample of batch.samples) consume(sample);
@@ -411,7 +415,7 @@ export async function record(bot, config, scenario) {
         await act;
         await release();
       }
-      const endMs = Math.max(ms(), startMs + history.at(-1)[0]);
+      const endMs = Math.max(ms(), startMs + Math.ceil(history.at(-1)[0]));
       if (!video) {
         check(shotMs === undefined || images.length === 2, '目标截图时间超出本段观察窗口');
         await snap('after');
